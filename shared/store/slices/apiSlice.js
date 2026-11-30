@@ -10,6 +10,7 @@ import {
 } from "../../hooks/keycloakApi.js";
 import { logout } from "./authSlice.js";
 import { showFlash } from "./flashSlice.js";
+import { isOpsGatedUrl, opsSessionExpired, opsSignInUrl } from "./opsSession.js";
 import { prometheusClient } from "@dalaillama/shared-utils";
 
 /* -------------------------------------------------------------------------- */
@@ -1612,6 +1613,22 @@ const baseQueryWithMetrics = async (args, api, extra) => {
 
   const error = normalizeError(rawResult.error);
   let status = error.status;
+
+  // An expired ops (oauth2-proxy) session shows up as a network error, not a 401: send the page
+  // through the ops sign-in and back to this screen. See opsSession.js.
+  if (
+    !appConfig.MOCK_MODE &&
+    status === 0 &&
+    typeof window !== "undefined" &&
+    isOpsGatedUrl(requestPath, window.location.origin) &&
+    !isAuthRedirectInFlight &&
+    (await opsSessionExpired((input, init) => window.fetch(input, init)))
+  ) {
+    isAuthRedirectInFlight = true;
+    api.dispatch(showFlash({ message: "Ops session expired. Redirecting to login…", type: "error" }));
+    window.location.assign(opsSignInUrl(window.location));
+    return { error: { status: 401, data: "Ops session expired" } };
+  }
 
   // Tracks whether a 401 was survivable via a token refresh. If refresh succeeded but the
   // backend still refused, the JWT is fine -- something at the resource layer (tenant not
