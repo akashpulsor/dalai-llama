@@ -132,6 +132,25 @@ function FollowUps() {
           </div>
         ))}
       </div>
+      {data.newBrands && (
+        <div className="rounded-lg border border-white/10 p-3 text-xs">
+          <p className="font-semibold text-slate-100">New brands: first mail</p>
+          <p className="text-2xl font-bold text-white">{data.newBrands.brands}</p>
+          <p className="mb-2 text-slate-400">
+            waiting. Small and medium brands you add (since {day(data.newBrandsSince)}) with a working email get their first mail at the next
+            10:00 IST run, then the weekly mails above. A brand whose email is wrong or missing waits until you fix it.
+          </p>
+          {usable.map((t) => (
+            <label key={t.id} className="flex items-center gap-2 py-0.5 text-slate-300">
+              <input type="checkbox" disabled={saving} checked={data.newBrands.templateIds.includes(t.id)}
+                     onChange={() => save({ enabled: data.enabled, stages: [{ stage: "NEW", templateIds: data.newBrands.templateIds.includes(t.id)
+                       ? data.newBrands.templateIds.filter((x) => x !== t.id) : [...data.newBrands.templateIds, t.id] }] })} />
+              {t.name}
+            </label>
+          ))}
+          {data.newBrands.templateIds.length === 0 && <p className="mt-1 text-amber-300">Tick a template, or new brands won't be mailed.</p>}
+        </div>
+      )}
       <div className="rounded-lg border border-white/10 p-3 text-xs">
         <p className="font-semibold text-slate-100">Last mail, after {data.maxFollowUps} weekly mails with no request</p>
         <p className="mb-2 text-slate-400">Goes once, even if they opened or clicked. A brand that sent a request or gave its priorities doesn't get it.</p>
