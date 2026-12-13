@@ -183,6 +183,20 @@ export default function HomePage() {
     setModalStep("form");
     setModalOpen(true);
   };
+  // Opened from elsewhere with a brief ready (?brief=..., e.g. Invitations -> "Charge your client"):
+  // open the usual brief form with it filled in, then drop it from the address.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const preset = params.get("brief");
+    if (!preset) return;
+    setBrief(preset.slice(0, 2000));
+    setModalStep("form");
+    setModalOpen(true);
+    params.delete("brief");
+    const rest = params.toString();
+    window.history.replaceState(null, "", `${window.location.pathname}${rest ? `?${rest}` : ""}${window.location.hash}`);
+  }, []);
+
   const closeModal = () => {
     setModalOpen(false);
     setModalStep("form");

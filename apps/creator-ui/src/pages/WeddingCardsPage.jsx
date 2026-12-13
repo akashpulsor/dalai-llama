@@ -1,6 +1,7 @@
 // @ts-nocheck
 import React, { useEffect, useState } from "react";
 import { useSelector } from "react-redux";
+import { useNavigate } from "react-router-dom";
 import { Loader2 } from "lucide-react";
 import { useMailCoupleCodeMutation, useOpenCoupleStudioMutation, useOpenInvitationStudioMutation } from "../api/invitationEndpoints.js";
 import { isWeddingMode } from "../appMode.js";
@@ -44,6 +45,27 @@ function Frame({ title, intro, src, isLoading, isError, bare = false, children }
   );
 }
 
+const WEDDING_VIDEO_BRIEF =
+  "AI wedding invitation video for my client couple, made from their photos: names, wedding date and functions, "
+  + "warm Indian wedding mood, to share on WhatsApp and play on their invitation card.";
+
+/** Charging the couple uses the same brief flow as any AI video: the brief page shows the tool cost,
+ * your margin and the price, and gives the pay link the client funds by Razorpay. */
+function ChargeClient() {
+  const navigate = useNavigate();
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+      <p className="text-sm text-slate-300">
+        <b className="text-white">Charge your client</b> for an AI wedding video or a token amount: same brief, quote and pay link as your AI videos.
+      </p>
+      <button type="button" onClick={() => navigate(`/?brief=${encodeURIComponent(WEDDING_VIDEO_BRIEF)}`)}
+              className="rounded-lg bg-purple-600 px-3 py-2 text-sm font-bold text-white hover:bg-purple-700">
+        Quote &amp; send pay link
+      </button>
+    </div>
+  );
+}
+
 function CreatorStudio() {
   const user = useSelector((state) => state.auth?.user);
   const [openStudio, { isLoading, isError }] = useOpenInvitationStudioMutation();
@@ -57,7 +79,9 @@ function CreatorStudio() {
 
   return (
     <Frame title="Wedding cards" intro="Take a couple's request, or start a card for your own client and hand it over. The couple pays and publishes."
-           src={src} isLoading={isLoading} isError={isError} />
+           src={src} isLoading={isLoading} isError={isError}>
+      <ChargeClient />
+    </Frame>
   );
 }
 
