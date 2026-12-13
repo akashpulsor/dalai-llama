@@ -1,24 +1,24 @@
 // @ts-nocheck
-import React from "react";
+import React, { lazy } from "react";
 import { Navigate } from "react-router-dom";
-import PlannerPage from "./pages/PlannerPage.jsx";
-import PatchEditorPage from "./pages/PatchEditorPage.jsx";
-import HomePage from "./pages/HomePage.jsx";
+const PlannerPage = lazy(() => import("./pages/PlannerPage.jsx"));
+const PatchEditorPage = lazy(() => import("./pages/PatchEditorPage.jsx"));
+const HomePage = lazy(() => import("./pages/HomePage.jsx"));
 import { isWeddingMode } from "./appMode.js";
 
 /** Couples (wedding mode) have no creator home: their invitation is their home. */
 const ModeHome = () => (isWeddingMode() ? <Navigate to="/wedding-cards" replace /> : <HomePage />);
-import BrandPage from "./pages/BrandPage.jsx";
-import ProjectRequirementPage from "./pages/ProjectRequirementPage.jsx";
-import ProjectPage from "./pages/ProjectPage.jsx";
-import WalletBillingPage from "./pages/WalletBillingPage.jsx";
-import SubscriptionPage from "./pages/SubscriptionPage.jsx";
-import CastLibraryPage from "./pages/CastLibraryPage.jsx";
-import AdminOpsPage from "./pages/AdminOpsPage.jsx";
-import MarketingPage from "./pages/MarketingPage.jsx";
-import CreatorProfilePage from "./pages/CreatorProfilePage.jsx";
-import WeddingCardsPage from "./pages/WeddingCardsPage.jsx";
-import RequestsPage from "./pages/RequestsPage.jsx";
+const BrandPage = lazy(() => import("./pages/BrandPage.jsx"));
+const ProjectRequirementPage = lazy(() => import("./pages/ProjectRequirementPage.jsx"));
+const ProjectPage = lazy(() => import("./pages/ProjectPage.jsx"));
+const WalletBillingPage = lazy(() => import("./pages/WalletBillingPage.jsx"));
+const SubscriptionPage = lazy(() => import("./pages/SubscriptionPage.jsx"));
+const CastLibraryPage = lazy(() => import("./pages/CastLibraryPage.jsx"));
+const AdminOpsPage = lazy(() => import("./pages/AdminOpsPage.jsx"));
+const MarketingPage = lazy(() => import("./pages/MarketingPage.jsx"));
+const CreatorProfilePage = lazy(() => import("./pages/CreatorProfilePage.jsx"));
+const WeddingCardsPage = lazy(() => import("./pages/WeddingCardsPage.jsx"));
+const RequestsPage = lazy(() => import("./pages/RequestsPage.jsx"));
 
 const routes = [
   { index: true, element: <ModeHome /> },

@@ -19,18 +19,23 @@ export default function WeddingCardsPage() {
 
 function Frame({ title, intro, src, isLoading, isError, children }) {
   return (
-    <div className="flex h-full min-h-[calc(100dvh-4rem)] flex-col gap-3 p-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    // Phone: the studio fills the screen under the top bar (it has its own headings and tabs);
+    // the title and the frame only show from sm up.
+    <div className="flex h-full flex-col gap-3 sm:min-h-[calc(100dvh-4rem)] sm:p-4">
+      <div className="hidden flex-wrap items-center justify-between gap-2 sm:flex">
         <div>
           <h1 className="text-xl font-semibold text-white">{title}</h1>
           <p className="text-sm text-slate-400">{intro}</p>
         </div>
         {src && <a href={src} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-sm text-purple-300 hover:text-purple-200">Open full screen <ExternalLink size={14} /></a>}
       </div>
-      {isLoading && <p className="flex items-center gap-2 text-slate-400"><Loader2 size={16} className="animate-spin" /> Opening the studio…</p>}
-      {isError && <p className="text-rose-300">The wedding card studio couldn't open. Try again in a moment.</p>}
+      {isLoading && <p className="flex items-center gap-2 p-4 text-slate-400 sm:p-0"><Loader2 size={16} className="animate-spin" /> Opening the studio…</p>}
+      {isError && <p className="p-4 text-rose-300 sm:p-0">The wedding card studio couldn't open. Try again in a moment.</p>}
       {children}
-      {src && <iframe title="Wedding card studio" src={src} className="w-full flex-1 rounded-2xl border border-white/10 bg-[#000104]" style={{ minHeight: "75dvh" }} allow="clipboard-write; payment" />}
+      {src && (
+        <iframe title="Wedding card studio" src={src} allow="clipboard-write; payment"
+                className={`w-full flex-1 bg-[#000104] sm:min-h-[75dvh] sm:rounded-2xl sm:border sm:border-white/10 ${isWeddingMode() ? "h-[calc(100dvh-3.5rem)]" : "h-[calc(100dvh-8.5rem)]"} sm:h-auto`} />
+      )}
     </div>
   );
 }
@@ -75,9 +80,9 @@ function CoupleStudio() {
   return (
     <Frame title="Your wedding invitation" intro="Pick a design, add your names, functions and photos, then pay once and share your link."
            src={src} isLoading={isLoading && !waiting}>
-      {error && <p className="text-rose-300">{error}</p>}
+      {error && <p className="p-4 text-rose-300 sm:p-0">{error}</p>}
       {waiting && (
-        <div className="max-w-md space-y-3 rounded-2xl bg-white/[0.04] p-5 ring-1 ring-white/10">
+        <div className="m-4 max-w-md space-y-3 rounded-2xl sm:m-0 bg-white/[0.04] p-5 ring-1 ring-white/10">
           <h2 className="text-lg font-bold text-white">Your invitations are waiting</h2>
           <p className="text-sm text-slate-400">{waiting}</p>
           {!sent ? (

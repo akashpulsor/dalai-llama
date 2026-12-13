@@ -1,14 +1,14 @@
 // @ts-nocheck
-import React from "react";
+import React, { Suspense, lazy } from "react";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthError, AuthLoader } from "@dalaillama/shared-ui";
 import { useAuthBootstrap, useAuthGuard } from "@dalaillama/shared-hooks";
 import useTenantEvents from "@dalaillama/shared-hooks/useTenantEvents.js";
 import CreatorShell from "./layout/CreatorShell.jsx";
 import routes from "./routes.jsx";
-import ClientFundingPage from "./pages/ClientFundingPage.jsx";
-import ClientReviewPage from "./pages/ClientReviewPage.jsx";
-import AdminOpsPage from "./pages/AdminOpsPage.jsx";
+const ClientFundingPage = lazy(() => import("./pages/ClientFundingPage.jsx"));
+const ClientReviewPage = lazy(() => import("./pages/ClientReviewPage.jsx"));
+const AdminOpsPage = lazy(() => import("./pages/AdminOpsPage.jsx"));
 import usePostHogIdentity from "./hooks/usePostHogIdentity.js";
 import "./api/creatorEndpoints.js";
 import { getAccessToken, isTokenExpired } from "@dalaillama/shared-hooks/keycloakApi.js";
@@ -45,6 +45,7 @@ const ProtectedCreatorShell = () => {
 export default function App() {
   return (
     <BrowserRouter>
+      <Suspense fallback={<AuthLoader message="Loading" />}>
       <Routes>
         <Route path="/auth/callback" element={<AuthCallbackPage />} />
         {/* Public, unauthenticated -- whoever holds the share link, not a tenant user. */}
@@ -66,6 +67,7 @@ export default function App() {
         </Route>
         <Route path="*" element={<Navigate to={isWeddingMode() ? "/wedding-cards" : "/#ideas"} replace />} />
       </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 }

@@ -45,7 +45,7 @@ const navItems = [
 const weddingItems = [{ id: "wedding-cards", label: "My invitation", icon: Heart, path: "/wedding-cards" }];
 
 /** Switches door and reloads, so the whole app (onboarding, home) follows the new mode. */
-const switchMode = (mode) => {
+export const switchMode = (mode) => {
   setAppMode(mode);
   window.location.assign(mode === WEDDING ? "/wedding-cards" : "/");
 };
@@ -139,25 +139,22 @@ export default function Sidebar() {
         </div>
       </aside>
 
-      <nav className={`fixed inset-x-0 bottom-0 z-50 grid ${wedding ? "grid-cols-2" : "grid-cols-9"} border-t border-white/10 bg-[#05070d]/95 px-2 py-2 backdrop-blur lg:hidden`}>
-        {items.map((item) => (
-          <a
-            key={item.id}
-            href={item.hash ? `${item.path}#${item.hash}` : item.path}
-            onClick={(event) => handleNavClick(event, item)}
-            className={`flex flex-col items-center gap-1 rounded-lg py-2 text-[10px] font-semibold ${activeId === item.id ? "text-purple-300" : "text-slate-500"}`}
-          >
-            <item.icon size={18} />
-            <span>{wedding ? item.label : item.label.split(" ")[0]}</span>
-          </a>
-        ))}
-        {wedding && (
-          <button type="button" onClick={() => switchMode(CREATOR)} className="flex flex-col items-center gap-1 rounded-lg py-2 text-[10px] font-semibold text-slate-500">
-            <Wand2 size={18} />
-            <span>Creator studio</span>
-          </button>
-        )}
-      </nav>
+      {/* Couples have one place to go, so no bottom nav for them; the mode switch is in the top bar menu. */}
+      {!wedding && (
+      <nav className="fixed inset-x-0 bottom-0 z-50 flex overflow-x-auto border-t border-white/10 bg-[#05070d]/95 px-2 py-2 backdrop-blur [scrollbar-width:none] lg:hidden">
+          {items.map((item) => (
+            <a
+              key={item.id}
+              href={item.hash ? `${item.path}#${item.hash}` : item.path}
+              onClick={(event) => handleNavClick(event, item)}
+              className={`flex min-w-[64px] flex-1 flex-col items-center gap-1 rounded-lg py-2 text-[10px] font-semibold ${activeId === item.id ? "text-purple-300" : "text-slate-500"}`}
+            >
+              <item.icon size={18} />
+              <span>{item.label.split(" ")[0]}</span>
+            </a>
+          ))}
+        </nav>
+      )}
     </>
   );
 }
