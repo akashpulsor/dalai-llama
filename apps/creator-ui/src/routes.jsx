@@ -13,6 +13,7 @@ import CastLibraryPage from "./pages/CastLibraryPage.jsx";
 import AdminOpsPage from "./pages/AdminOpsPage.jsx";
 import MarketingPage from "./pages/MarketingPage.jsx";
 import CreatorProfilePage from "./pages/CreatorProfilePage.jsx";
+import WeddingCardsPage from "./pages/WeddingCardsPage.jsx";
 import RequestsPage from "./pages/RequestsPage.jsx";
 
 const routes = [
@@ -26,6 +27,8 @@ const routes = [
   { path: "marketing", element: <MarketingPage /> },
   // Creator Showcase: public profile, YouTube channel, showcase videos, visibility ladder.
   { path: "profile", element: <CreatorProfilePage /> },
+  // Wedding cards: the invitation studio, opened as this creator (separate from video projects).
+  { path: "wedding-cards", element: <WeddingCardsPage /> },
   // Brand requests from the public profile; the alert email links here.
   { path: "requests", element: <RequestsPage /> },
   // Ops dashboard. Component enforces both host (ops.dalaillama.in) and role (dalai_admin);

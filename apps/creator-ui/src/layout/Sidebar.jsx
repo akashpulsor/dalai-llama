@@ -7,6 +7,7 @@ import {
   BarChart3,
   CreditCard,
   FolderOpen,
+  Heart,
   Home,
  
   Mail,
@@ -35,6 +36,8 @@ const navItems = [
   { id: "profile", label: "Profile", icon: UserCircle, path: "/profile" },
   // Outreach to brands with templates, audiences, analytics and YouTube publishing.
   { id: "marketing", label: "Marketing", icon: Mail, path: "/marketing" },
+  // Wedding cards for couples (invitation studio); separate from video projects.
+  { id: "wedding-cards", label: "Wedding cards", icon: Heart, path: "/wedding-cards" },
 ];
 
 export default function Sidebar() {
