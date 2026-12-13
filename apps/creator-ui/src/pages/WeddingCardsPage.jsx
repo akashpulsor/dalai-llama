@@ -1,7 +1,7 @@
 // @ts-nocheck
 import React, { useEffect, useState } from "react";
 import { useSelector } from "react-redux";
-import { ExternalLink, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { useMailCoupleCodeMutation, useOpenCoupleStudioMutation, useOpenInvitationStudioMutation } from "../api/invitationEndpoints.js";
 import { isWeddingMode } from "../appMode.js";
 
@@ -29,7 +29,6 @@ function Frame({ title, intro, src, isLoading, isError, bare = false, children }
             <h1 className="text-xl font-semibold text-white">{title}</h1>
             <p className="text-sm text-slate-400">{intro}</p>
           </div>
-          {src && <a href={src} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-sm text-purple-300 hover:text-purple-200">Open full screen <ExternalLink size={14} /></a>}
         </div>
       )}
       {isLoading && <p className={`flex items-center gap-2 text-slate-400 ${status}`}><Loader2 size={16} className="animate-spin" /> Opening the studio…</p>}
