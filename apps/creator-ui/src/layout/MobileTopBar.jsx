@@ -11,7 +11,7 @@ import { switchMode } from "./Sidebar.jsx";
  * anything below lg, so mobile users previously had no way to see their plan status or sign out.
  * This is the minimal top-right chip that surfaces both without competing with the existing
  * bottom nav for room. Desktop uses `hidden lg:hidden` -> stays out of the way completely. */
-export default function MobileTopBar() {
+export default function MobileTopBar({ everywhere = false }) {
   const user = useSelector((state) => state.auth?.user);
   const name = user?.name || user?.email || "Creator";
   const [open, setOpen] = useState(false);
@@ -29,7 +29,7 @@ export default function MobileTopBar() {
   };
 
   return (
-    <header className="fixed inset-x-0 top-0 z-40 flex items-center justify-between gap-2 border-b border-white/10 bg-[#05070d]/95 px-3 py-2 backdrop-blur lg:hidden">
+    <header className={`fixed inset-x-0 top-0 z-40 flex items-center justify-between gap-2 border-b border-white/10 bg-[#05070d]/95 px-3 py-2 backdrop-blur ${everywhere ? "" : "lg:hidden"}`}>
       <div className="flex items-center gap-2">
         <div className="flex h-7 w-7 items-center justify-center rounded-md bg-purple-600 text-[10px] font-black">D</div>
         <span className="text-[12px] font-extrabold tracking-tight">{isWeddingMode() ? "Your wedding invitation" : "Dalaillama"}</span>
