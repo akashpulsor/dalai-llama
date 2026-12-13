@@ -10,7 +10,15 @@ export const invitationApi = apiSlice.injectEndpoints({
     openInvitationStudio: builder.mutation({
       query: (name) => ({ url: platformUrl("/invites/creator/session"), method: "POST", body: { name } }),
     }),
+    // A couple (wedding mode): their own studio session from this sign-in. emailCode only when
+    // invitations already wait under their email (the server answers NEEDS_EMAIL_CODE).
+    openCoupleStudio: builder.mutation({
+      query: (emailCode) => ({ url: platformUrl("/public/invites/auth/keycloak"), method: "POST", body: emailCode ? { emailCode } : {} }),
+    }),
+    mailCoupleCode: builder.mutation({
+      query: () => ({ url: platformUrl("/public/invites/auth/keycloak/code"), method: "POST" }),
+    }),
   }),
 });
 
-export const { useOpenInvitationStudioMutation } = invitationApi;
+export const { useOpenInvitationStudioMutation, useOpenCoupleStudioMutation, useMailCoupleCodeMutation } = invitationApi;

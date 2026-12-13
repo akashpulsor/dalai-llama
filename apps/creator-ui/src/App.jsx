@@ -11,12 +11,16 @@ import ClientReviewPage from "./pages/ClientReviewPage.jsx";
 import AdminOpsPage from "./pages/AdminOpsPage.jsx";
 import usePostHogIdentity from "./hooks/usePostHogIdentity.js";
 import "./api/creatorEndpoints.js";
+import { getAccessToken, isTokenExpired } from "@dalaillama/shared-hooks/keycloakApi.js";
+import { afterLoginPath, isWeddingMode, rememberEntry } from "./appMode.js";
+
+rememberEntry(Boolean(getAccessToken()) && !isTokenExpired(getAccessToken()));
 
 const AuthCallbackPage = () => {
   const { status, error } = useAuthBootstrap();
 
   if (status === "authenticated") {
-    return <Navigate to="/#ideas" replace />;
+    return <Navigate to={afterLoginPath()} replace />;
   }
 
   if (error) return <AuthError message={error} />;
@@ -60,7 +64,7 @@ export default function App() {
             <Route key={route.path || "index"} index={route.index} path={route.path} element={route.element} />
           ))}
         </Route>
-        <Route path="*" element={<Navigate to="/#ideas" replace />} />
+        <Route path="*" element={<Navigate to={isWeddingMode() ? "/wedding-cards" : "/#ideas"} replace />} />
       </Routes>
     </BrowserRouter>
   );

@@ -4,6 +4,7 @@ import { LogOut, User } from "lucide-react";
 import { useSelector } from "react-redux";
 import { useKeycloakLogoutMutation } from "@dalaillama/shared-hooks/keycloakApi";
 import useCreatorVideoEntitlements from "../hooks/useCreatorVideoEntitlements.js";
+import { isWeddingMode } from "../appMode.js";
 
 /** Mobile-only fixed top bar. Sidebar (with UserChip -- sign-out + plan pill) is hidden on
  * anything below lg, so mobile users previously had no way to see their plan status or sign out.
@@ -33,9 +34,9 @@ export default function MobileTopBar() {
         <span className="text-[12px] font-extrabold tracking-tight">Dalaillama</span>
       </div>
       <div className="flex items-center gap-2">
-        <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${isSubscribed ? "border-purple-400/40 bg-purple-500/15 text-purple-200" : "border-white/15 bg-white/5 text-slate-300"}`}>
+        {!isWeddingMode() && <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${isSubscribed ? "border-purple-400/40 bg-purple-500/15 text-purple-200" : "border-white/15 bg-white/5 text-slate-300"}`}>
           {planLabel}
-        </span>
+        </span>}
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}

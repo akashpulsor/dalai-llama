@@ -4,6 +4,10 @@ import { Navigate } from "react-router-dom";
 import PlannerPage from "./pages/PlannerPage.jsx";
 import PatchEditorPage from "./pages/PatchEditorPage.jsx";
 import HomePage from "./pages/HomePage.jsx";
+import { isWeddingMode } from "./appMode.js";
+
+/** Couples (wedding mode) have no creator home: their invitation is their home. */
+const ModeHome = () => (isWeddingMode() ? <Navigate to="/wedding-cards" replace /> : <HomePage />);
 import BrandPage from "./pages/BrandPage.jsx";
 import ProjectRequirementPage from "./pages/ProjectRequirementPage.jsx";
 import ProjectPage from "./pages/ProjectPage.jsx";
@@ -17,7 +21,7 @@ import WeddingCardsPage from "./pages/WeddingCardsPage.jsx";
 import RequestsPage from "./pages/RequestsPage.jsx";
 
 const routes = [
-  { index: true, element: <HomePage /> },
+  { index: true, element: <ModeHome /> },
   { path: "planner", element: <PlannerPage /> },
   { path: "brand", element: <BrandPage /> },
   { path: "wallet-billing", element: <WalletBillingPage /> },
