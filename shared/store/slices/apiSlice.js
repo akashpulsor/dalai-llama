@@ -48,7 +48,9 @@ const normalizeError = (err) => {
     } else if (data && typeof data === "object") {
       message = data.message || data.error || data.detail || JSON.stringify(data);
     }
-    return { status: err.status, message };
+    // Keep the server's error code too (e.g. NEEDS_EMAIL_CODE), so a page can act on it.
+    const code = data && typeof data === "object" && typeof data.code === "string" ? data.code : undefined;
+    return { status: err.status, message, ...(code ? { code } : {}) };
   }
 
   return { status: 0, message: "Unhandled error" };

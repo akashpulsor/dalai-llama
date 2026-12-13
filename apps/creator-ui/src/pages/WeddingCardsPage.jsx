@@ -76,8 +76,8 @@ function CoupleStudio() {
     return openStudio(emailCode).unwrap()
       .then((s) => { setWaiting(""); setSrc(`${STUDIO_URL}#ss=${encodeURIComponent(s.token)}`); })
       .catch((e) => {
-        if (e?.data?.code === "NEEDS_EMAIL_CODE") setWaiting(e.data.message);
-        else setError(e?.data?.message || "The wedding card studio couldn't open. Try again in a moment.");
+        if ((e?.code ?? e?.data?.code) === "NEEDS_EMAIL_CODE") setWaiting(e.message ?? e.data?.message);
+        else setError(e?.message || e?.data?.message || "The wedding card studio couldn't open. Try again in a moment.");
       });
   };
   useEffect(() => { open(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -91,7 +91,7 @@ function CoupleStudio() {
           <p className="text-sm text-slate-400">{waiting}</p>
           {!sent ? (
             <button type="button" disabled={mailState.isLoading}
-                    onClick={() => mailCode().unwrap().then(() => setSent(true)).catch((e) => setError(e?.data?.message || "Couldn't send the code."))}
+                    onClick={() => mailCode().unwrap().then(() => setSent(true)).catch((e) => setError(e?.message || e?.data?.message || "Couldn't send the code."))}
                     className="w-full rounded-lg bg-purple-600 py-2.5 text-sm font-bold text-white hover:bg-purple-700 disabled:opacity-50">
               {mailState.isLoading ? "Sending…" : "Email me the code"}
             </button>

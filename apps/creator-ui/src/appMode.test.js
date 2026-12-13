@@ -34,3 +34,10 @@ test("a deep link survives sign-in; an already signed-in visit and odd paths don
   rememberEntry(false, { pathname: "/auth/callback", search: "?code=x" });
   assert.equal(afterLoginPath(), "/#ideas");
 });
+
+test("a creator with a workspace keeps the full creator app, even after following a wedding link", () => {
+  localStorage.setItem("tenantId", "tenant-1");
+  rememberEntry(true, { pathname: "/wedding-cards", search: "?from=wedding" });
+  assert.equal(isWeddingMode(), false);
+  assert.equal(afterLoginPath(), "/#ideas");
+});

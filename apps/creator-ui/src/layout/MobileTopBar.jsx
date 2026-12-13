@@ -4,7 +4,7 @@ import { LogOut, User } from "lucide-react";
 import { useSelector } from "react-redux";
 import { useKeycloakLogoutMutation } from "@dalaillama/shared-hooks/keycloakApi";
 import useCreatorVideoEntitlements from "../hooks/useCreatorVideoEntitlements.js";
-import { CREATOR, WEDDING, isWeddingMode } from "../appMode.js";
+import { CREATOR, isWeddingMode } from "../appMode.js";
 import { switchMode } from "./Sidebar.jsx";
 
 /** Mobile-only fixed top bar. Sidebar (with UserChip -- sign-out + plan pill) is hidden on
@@ -54,9 +54,9 @@ export default function MobileTopBar({ everywhere = false }) {
                 <p className="truncate text-[11px] font-bold text-slate-100">{name}</p>
                 {!isWeddingMode() && <p className="mt-0.5 text-[10px] font-medium text-slate-500">{planLabel} plan</p>}
               </div>
-              <button type="button" onClick={() => switchMode(isWeddingMode() ? CREATOR : WEDDING)} className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-[11px] font-semibold text-slate-200 hover:bg-white/5">
-                {isWeddingMode() ? "Open the creator studio" : "Wedding invitations"}
-              </button>
+              {isWeddingMode() && <button type="button" onClick={() => switchMode(CREATOR)} className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-[11px] font-semibold text-slate-200 hover:bg-white/5">
+                Open the creator studio
+              </button>}
               <button type="button" onClick={signOut} className="flex w-full items-center gap-2 rounded-md px-3 py-2 text-left text-[11px] font-semibold text-rose-200 hover:bg-rose-500/10">
                 <LogOut size={13} />
                 {logoutState.isLoading ? "Signing out…" : "Sign out"}

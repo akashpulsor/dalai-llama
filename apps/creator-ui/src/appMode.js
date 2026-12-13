@@ -9,7 +9,11 @@ const AFTER_LOGIN_KEY = "dl_after_login";
 export const WEDDING = "wedding";
 export const CREATOR = "creator";
 
-export const appMode = () => (localStorage.getItem(MODE_KEY) === WEDDING ? WEDDING : CREATOR);
+// A creator (someone with a workspace) always gets the full creator app: wedding mode is only for
+// couples, so following a wedding link can never hide a creator's studio.
+const hasCreatorWorkspace = () => Boolean(localStorage.getItem("tenantId"));
+export const appMode = () =>
+  (localStorage.getItem(MODE_KEY) === WEDDING && !hasCreatorWorkspace() ? WEDDING : CREATOR);
 export const isWeddingMode = () => appMode() === WEDDING;
 export const setAppMode = (mode) => localStorage.setItem(MODE_KEY, mode === WEDDING ? WEDDING : CREATOR);
 

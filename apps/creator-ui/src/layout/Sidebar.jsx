@@ -38,7 +38,7 @@ const navItems = [
   // Outreach to brands with templates, audiences, analytics and YouTube publishing.
   { id: "marketing", label: "Marketing", icon: Mail, path: "/marketing" },
   // Wedding cards for couples (invitation studio); separate from video projects.
-  { id: "wedding-cards", label: "Wedding cards", icon: Heart, path: "/wedding-cards" },
+  { id: "wedding-cards", label: "Invitations", icon: Heart, path: "/wedding-cards" },
 ];
 
 /** Wedding mode (came from the wedding invitation page): just their invitation. */
@@ -125,10 +125,12 @@ export default function Sidebar() {
         </nav>
 
         <div className="mt-auto space-y-4">
-          <button type="button" onClick={() => switchMode(wedding ? CREATOR : WEDDING)}
-                  className="w-full rounded-lg border border-white/10 px-3 py-2 text-left text-xs font-semibold text-slate-400 hover:bg-white/5 hover:text-white">
-            {wedding ? "Make videos? Open the creator studio →" : "Planning your own wedding? Wedding invitations →"}
-          </button>
+          {wedding && (
+            <button type="button" onClick={() => switchMode(CREATOR)}
+                    className="w-full rounded-lg border border-white/10 px-3 py-2 text-left text-xs font-semibold text-slate-400 hover:bg-white/5 hover:text-white">
+              Make videos? Open the creator studio →
+            </button>
+          )}
           {!wedding && <WalletBalanceButton
             wallet={wallet}
             isLoading={walletLoading}
