@@ -17,6 +17,7 @@ export function weddingVideoBrief(f) {
     f.city && `City: ${f.city}.`,
     f.functions && `Functions to show, in this order: ${f.functions}.`,
     "Made from the couple's own photos (they send them on the brief page): names, date and functions on screen, warm Indian wedding mood, music throughout.",
+    f.platforms?.length && platformDirection(f.platforms),
     f.notes && `Couple's wishes: ${f.notes}.`,
   ];
   return lines.filter(Boolean).join(" ");

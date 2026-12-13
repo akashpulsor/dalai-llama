@@ -3,7 +3,7 @@ import React, { useEffect, useState } from "react";
 import { useSelector } from "react-redux";
 import WeddingVideoQuote from "../components/invitations/WeddingVideoQuote.jsx";
 import { Loader2 } from "lucide-react";
-import { useMailCoupleCodeMutation, useOpenCoupleStudioMutation, useOpenInvitationStudioMutation } from "../api/invitationEndpoints.js";
+import { useMailCoupleCodeMutation, useMakeCardMusicMutation, useOpenCoupleStudioMutation, useOpenInvitationStudioMutation } from "../api/invitationEndpoints.js";
 import { isWeddingMode } from "../appMode.js";
 
 const STUDIO_URL = import.meta.env?.VITE_INVITE_STUDIO_URL || "https://dalaillama.in/invite-studio";
@@ -75,7 +75,29 @@ function ChargeClient() {
   );
 }
 
+/** The studio's Music tab asks for an AI song; it is made here, on the creator's account, and the
+ * audio goes back to the studio, which stores it on the card. */
+function useCardMusicMaker() {
+  const [make] = useMakeCardMusicMutation();
+  useEffect(() => {
+    const onMessage = async (e) => {
+      if (e.origin !== STUDIO_ORIGIN || e.data?.type !== "dl:make-card-music") return;
+      const { invitationId, prompt, durationSeconds } = e.data;
+      const reply = (body) => e.source?.postMessage({ type: "dl:card-music", invitationId, ...body }, STUDIO_ORIGIN);
+      try {
+        const r = await make({ prompt: String(prompt || "").slice(0, 400), durationSeconds: Number(durationSeconds) || 60 }).unwrap();
+        reply(r?.audioUrl ? { audio: r.audioUrl } : { error: "The music came back empty. Try again." });
+      } catch (err) {
+        reply({ error: err?.message || "Couldn't make the song. Check your wallet and try again." });
+      }
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, [make]);
+}
+
 function CreatorStudio() {
+  useCardMusicMaker();
   const user = useSelector((state) => state.auth?.user);
   const [openStudio, { isLoading, isError }] = useOpenInvitationStudioMutation();
   const [src, setSrc] = useState("");

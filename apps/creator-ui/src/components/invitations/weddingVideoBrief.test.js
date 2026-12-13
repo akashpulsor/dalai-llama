@@ -9,7 +9,8 @@ test("the brief asks for one complete film with the card's details", () => {
   assert.match(brief, /not in separate parts/);
   assert.match(brief, /Wedding date: 24 December 2026\./);
   assert.match(brief, /Functions to show, in this order: Haldi, Wedding\./);
-  assert.doesNotMatch(brief, /undefined|Couple's wishes/);
+  assert.doesNotMatch(brief, /undefined|Couple's wishes|Target platforms/);
+  assert.match(weddingVideoBrief({ bride: "Riya", platforms: ["Instagram Reel"] }), /Target platforms: Instagram Reel\. Deliver in 9:16 vertical\./);
 });
 
 test("platforms set the shape the video is delivered in", () => {

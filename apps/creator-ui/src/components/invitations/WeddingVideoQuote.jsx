@@ -36,7 +36,7 @@ export default function WeddingVideoQuote({ card, onClose }) {
     if (!platforms.length) { setError("Pick at least one platform."); return; }
     try {
       const r = await create({
-        briefText: weddingVideoBrief(f),
+        briefText: weddingVideoBrief({ ...f, platforms }),
         targetAudience: "Wedding guests: family and friends",
         campaignDirection: platformDirection(platforms),
         durationSeconds: duration,

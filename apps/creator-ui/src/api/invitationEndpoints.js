@@ -15,10 +15,14 @@ export const invitationApi = apiSlice.injectEndpoints({
     openCoupleStudio: builder.mutation({
       query: (emailCode) => ({ url: platformUrl("/public/invites/auth/keycloak"), method: "POST", body: emailCode ? { emailCode } : {} }),
     }),
+    // A card's song, made with the creator's own AI music (charged to them like any AI music).
+    makeCardMusic: builder.mutation({
+      query: ({ prompt, durationSeconds }) => ({ url: platformUrl("/post-production/music"), method: "POST", body: { moodPrompt: prompt, durationSeconds } }),
+    }),
     mailCoupleCode: builder.mutation({
       query: () => ({ url: platformUrl("/public/invites/auth/keycloak/code"), method: "POST" }),
     }),
   }),
 });
 
-export const { useOpenInvitationStudioMutation, useOpenCoupleStudioMutation, useMailCoupleCodeMutation } = invitationApi;
+export const { useOpenInvitationStudioMutation, useOpenCoupleStudioMutation, useMailCoupleCodeMutation, useMakeCardMusicMutation } = invitationApi;
