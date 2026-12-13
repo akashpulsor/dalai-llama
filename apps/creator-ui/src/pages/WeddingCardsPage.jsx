@@ -1,7 +1,7 @@
 // @ts-nocheck
 import React, { useEffect, useState } from "react";
 import { useSelector } from "react-redux";
-import { useNavigate } from "react-router-dom";
+import WeddingVideoQuote from "../components/invitations/WeddingVideoQuote.jsx";
 import { Loader2 } from "lucide-react";
 import { useMailCoupleCodeMutation, useOpenCoupleStudioMutation, useOpenInvitationStudioMutation } from "../api/invitationEndpoints.js";
 import { isWeddingMode } from "../appMode.js";
@@ -45,24 +45,33 @@ function Frame({ title, intro, src, isLoading, isError, bare = false, children }
   );
 }
 
-const WEDDING_VIDEO_BRIEF =
-  "AI wedding invitation video for my client couple, made from their photos: names, wedding date and functions, "
-  + "warm Indian wedding mood, to share on WhatsApp and play on their invitation card.";
+const STUDIO_ORIGIN = new URL(STUDIO_URL).origin;
 
-/** Charging the couple uses the same brief flow as any AI video: the brief page shows the tool cost,
- * your margin and the price, and gives the pay link the client funds by Razorpay. */
+/** Charging the couple for an AI wedding video: a quote form filled from the open card (the studio
+ * sends its details), giving the same brief + Razorpay pay link as any AI video. */
 function ChargeClient() {
-  const navigate = useNavigate();
+  const [card, setCard] = useState(null); // null = closed; {} = open with nothing filled in
+  useEffect(() => {
+    const onMessage = (e) => {
+      if (e.origin !== STUDIO_ORIGIN || e.data?.type !== "dl:quote-wedding-video") return;
+      setCard(e.data.card || {});
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, []);
   return (
-    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
-      <p className="text-sm text-slate-300">
-        <b className="text-white">Charge your client</b> for an AI wedding video or a token amount: same brief, quote and pay link as your AI videos.
-      </p>
-      <button type="button" onClick={() => navigate(`/?brief=${encodeURIComponent(WEDDING_VIDEO_BRIEF)}`)}
-              className="rounded-lg bg-purple-600 px-3 py-2 text-sm font-bold text-white hover:bg-purple-700">
-        Quote &amp; send pay link
-      </button>
-    </div>
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3">
+        <p className="text-sm text-slate-300">
+          <b className="text-white">AI wedding video</b> for a couple: quote it and send the pay link. Open a card and use its Video tab to fill in their details.
+        </p>
+        <button type="button" onClick={() => setCard({})}
+                className="rounded-lg bg-purple-600 px-3 py-2 text-sm font-bold text-white hover:bg-purple-700">
+          Quote &amp; send pay link
+        </button>
+      </div>
+      {card && <WeddingVideoQuote card={card} onClose={() => setCard(null)} />}
+    </>
   );
 }
 
