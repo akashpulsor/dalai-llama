@@ -17,7 +17,7 @@ const CastLibraryPage = lazy(() => import("./pages/CastLibraryPage.jsx"));
 const AdminOpsPage = lazy(() => import("./pages/AdminOpsPage.jsx"));
 const MarketingPage = lazy(() => import("./pages/MarketingPage.jsx"));
 const CreatorProfilePage = lazy(() => import("./pages/CreatorProfilePage.jsx"));
-const WeddingCardsPage = lazy(() => import("./pages/WeddingCardsPage.jsx"));
+const WeddingCardsPage = lazy(() => import("./pages/WeddingCardsPage.tsx"));
 const RequestsPage = lazy(() => import("./pages/RequestsPage.jsx"));
 
 const routes = [

@@ -1,0 +1,1116 @@
+// @ts-nocheck
+// The invitation studio, inside the creator app (Invitations, /wedding-cards). Ported from the
+// landing site's dalaillama.in/invite-studio editor (vite-react-template1/src/invites/InviteStudio.jsx);
+// the editor behaves the same. What changed: no iframe, no studio session and no postMessage. Every
+// call goes through the typed client (../api.ts) with the creator app's own sign-in, and the AI song
+// and the AI wedding video quote are done here directly.
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import InviteView, { SECTIONS, lookOf, mapsFor } from "./InviteView.jsx";
+import { Ornament, fontsHref, paletteOf } from "./themes.jsx";
+import { newKey, rupees, StudioRole } from "../api.ts";
+import { payWith } from "../razorpay.ts";
+import { EmptyState } from "../StudioStates.tsx";
+import { useMakeCardMusicMutation } from "../../../api/invitationEndpoints.js";
+import "./invites.css";
+import "./native.css";
+
+/** The typed studio client (../api.ts) for whoever is signed in, as a creator or as a couple. */
+const StudioClient = createContext(null);
+const useClient = () => useContext(StudioClient);
+
+/** dalaillama.in's design gallery, which a creator shares with a client (?via=<their studio account>). */
+const designLinkFor = (accountId) => `https://dalaillama.in/invite-studio?via=${accountId}`;
+
+const LANGUAGES = [["en", "English"], ["hi", "हिन्दी"], ["gu", "ગુજરાતી"], ["mr", "मराठी"], ["pa", "ਪੰਜਾਬੀ"], ["bn", "বাংলা"], ["ta", "தமிழ்"], ["te", "తెలుగు"], ["ml", "മലയാളം"], ["kn", "ಕನ್ನಡ"], ["ur", "اردو"]];
+const EVENT_TYPES = [["HALDI", "Haldi"], ["MEHNDI", "Mehndi"], ["SANGEET", "Sangeet"], ["WEDDING", "Wedding"], ["RECEPTION", "Reception"], ["OTHER", "Other"]];
+// In the order of the job: make it, publish it, invite, follow up; then the optional extras.
+const TABS = [["design", "Design"], ["couple", "Couple & family"], ["events", "Events"], ["photos", "Photos"], ["publish", "Publish"], ["guests", "Guests"], ["rsvps", "RSVPs"], ["compose", "Compose look"], ["music", "Music"], ["portraits", "AI portraits"], ["video", "Video"], ["team", "Need help?"]];
+/** The steps that lead on to the next one with a "Next" button (the extras don't). */
+const MAIN_STEPS = ["design", "couple", "events", "photos", "publish", "guests", "rsvps"];
+
+/** Font pairs for the composed look: [display, body], all Google Fonts with Devanagari or a fallback. */
+const FONT_PAIRS = [
+  ["Design default", null],
+  ["Classic serif", ["Playfair Display", "Lora"]],
+  ["Royal", ["Cinzel Decorative", "Cormorant Garamond"]],
+  ["Handwritten", ["Great Vibes", "Lora"]],
+  ["Modern", ["Poppins", "Inter"]],
+  ["Hindi elegant", ["Tiro Devanagari Hindi", "Noto Serif Devanagari"]],
+  ["Hindi modern", ["Yatra One", "Hind"]],
+  ["Playful", ["Pacifico", "Nunito"]],
+];
+
+function useAsync() {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const run = useCallback(async (fn) => {
+    setBusy(true); setError("");
+    try { return await fn(); } catch (err) { setError(err.message); return undefined; } finally { setBusy(false); }
+  }, []);
+  return { busy, error, setError, run };
+}
+
+const Err = ({ text }) => (text ? <p className="st-error" role="alert">{text}</p> : null);
+
+/** Keycloak sign-up asks no phone; we ask once, so the maker and payments can reach them. */
+function PhoneAsk({ account, onSaved }) {
+  const client = useClient();
+  const [phone, setPhone] = useState("");
+  const [skipped, setSkipped] = useState(() => !!localStorage.getItem("inv_phone_skip"));
+  const { busy, error, run } = useAsync();
+  if (skipped) return null;
+  const save = (e) => { e.preventDefault(); run(async () => onSaved(await client.updateAccount(account.name, phone))); };
+  return (
+    <form className="st-card st-phone-ask" onSubmit={save}>
+      <span>Add your phone number, so we can reach you about your card.</span>
+      <input inputMode="tel" placeholder="+91 98765 43210" value={phone} onChange={(e) => setPhone(e.target.value)} required maxLength={16} />
+      <button className="st-primary" disabled={busy}>Save</button>
+      <button type="button" className="st-link" onClick={() => { localStorage.setItem("inv_phone_skip", "1"); setSkipped(true); }}>Not now</button>
+      <Err text={error} />
+    </form>
+  );
+}
+
+function DesignGallery({ templates, onPick, title, intro }) {
+  return (
+    <div>
+      <div className="st-gallery-head">
+        <h1>{title}</h1>
+        <p className="st-muted">{intro}</p>
+      </div>
+      <div className="st-tpl-grid">{templates.map((t) => <TemplateCard key={t.code} t={t} onPick={() => onPick(t.code)} />)}</div>
+    </div>
+  );
+}
+
+// ---- template cards ---------------------------------------------------------------------------
+
+function TemplateCard({ t, selected, onPick }) {
+  const c = paletteOf(t.spec);
+  return (
+    <button type="button" className={`st-tpl${selected ? " on" : ""}`} onClick={() => onPick(t)} style={{ background: c.deep, color: c.paper }}>
+      <span className="st-tpl-orn"><Ornament motif={t.spec?.motif} colour={c.accent} size={56} /></span>
+      <strong style={{ fontFamily: `"${t.spec?.fonts?.[0]}", serif` }}>{t.name}</strong>
+      <small>{t.mood}</small>
+      <span className="st-swatches">{Object.values(t.spec?.palettes || {}).map((p, i) => <i key={i} style={{ background: p[1] }} />)}</span>
+      {t.pricePaise > 0 && <span className="st-badge">+{rupees(t.pricePaise)}</span>}
+      {t.byCreator && <span className="st-badge st-badge-left">by a creator</span>}
+    </button>
+  );
+}
+
+// ---- wallet -----------------------------------------------------------------------------------
+
+function WalletPanel({ wallet, onClose, onChanged }) {
+  const client = useClient();
+  const [amount, setAmount] = useState(599);
+  const [done, setDone] = useState("");
+  const { busy, error, run } = useAsync();
+  const pay = () => run(async () => {
+    const result = await payWith(client, await client.walletCheckout(Math.round(amount * 100)));
+    if (result) { setDone(`${rupees(result.payment.amountPaise)} added to your wallet.`); onChanged(); }
+  });
+  return (
+    <div className="st-modal" role="dialog" aria-label="Wallet" onClick={onClose}>
+      <div className="st-modal-card" onClick={(e) => e.stopPropagation()}>
+        <button className="st-close" onClick={onClose} aria-label="Close">×</button>
+        <h2>Wallet: {rupees(wallet.balancePaise)}</h2>
+        <p className="st-muted">The wallet is only for AI: stylised portraits of the two of you from your own photos, and AI videos. Your card is paid separately when you publish.</p>
+        <div className="st-prices">
+          {wallet.pricesPaise?.PORTRAIT_PACK != null && <span>4 AI portraits <b>{rupees(wallet.pricesPaise.PORTRAIT_PACK)}</b></span>}
+          {wallet.pricesPaise?.VIDEO != null && <span>AI video <b>{rupees(wallet.pricesPaise.VIDEO)}</b></span>}
+        </div>
+        <div className="st-chips">{[149, 299, 599, 999].map((v) => <button key={v} type="button" className={amount === v ? "on" : ""} onClick={() => setAmount(v)}>₹{v}</button>)}</div>
+        <label>Or any amount (₹)<input type="number" min="149" max="10000" value={amount} onChange={(e) => setAmount(Number(e.target.value))} /></label>
+        <button className="st-primary" disabled={busy || amount < 149} onClick={pay}>Add ₹{amount} · UPI, card or netbanking</button>
+        {done && <p className="st-ok">{done}</p>}
+        <Err text={error} />
+        <h3>History</h3>
+        <ul className="st-history">
+          {wallet.entries.map((e) => (
+            <li key={e.id}><span>{e.type.toLowerCase()} {e.action ? `· ${e.action.replace(/_/g, " ").toLowerCase()}` : ""} {e.status !== "POSTED" ? `(${e.status.toLowerCase()})` : ""}</span><b className={e.amountPaise < 0 ? "neg" : ""}>{rupees(e.amountPaise)}</b></li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
+// ---- editor tabs ------------------------------------------------------------------------------
+
+function DesignTab({ inv, templates, save, onPicked }) {
+  const current = templates.find((t) => t.code === inv.templateCode);
+  const palettes = Object.entries(current?.spec?.palettes || {});
+  const toggleLang = (code) => {
+    const has = inv.languages.includes(code);
+    const next = has ? inv.languages.filter((l) => l !== code) : [...inv.languages, code].slice(0, 5);
+    if (next.length) save({ languages: next });
+  };
+  return (
+    <div>
+      <h3>Colours</h3>
+      <div className="st-chips">
+        {palettes.map(([name, cols]) => (
+          <button key={name} type="button" className={inv.palette === name ? "on" : ""} onClick={() => save({ palette: name })}>
+            <span className="st-swatches">{cols.map((c) => <i key={c} style={{ background: c }} />)}</span> {name}
+          </button>
+        ))}
+      </div>
+      <h3>Languages <small className="st-muted">(up to 5; the page uses the first one you pick)</small></h3>
+      <div className="st-chips">{LANGUAGES.map(([code, label]) => <button key={code} type="button" className={inv.languages.includes(code) ? "on" : ""} onClick={() => toggleLang(code)}>{label}</button>)}</div>
+      <h3>Design</h3>
+      <div className="st-tpl-grid">{templates.map((t) => <TemplateCard key={t.code} t={t} selected={t.code === inv.templateCode} onPick={() => { save({ templateCode: t.code, palette: Object.keys(t.spec?.palettes || {})[0] }); onPicked?.(); }} />)}</div>
+    </div>
+  );
+}
+
+function ComposeTab({ inv, templates, save, busy }) {
+  const look = lookOf(inv.design);
+  const base = paletteOf(templates.find((t) => t.code === inv.templateCode)?.spec, inv.palette);
+  const colours = { ...base, ...(look.colours || {}) };
+  const [headings, setHeadings] = useState(look.headings);
+  const put = (patch) => save({ design: { ...(inv.design || {}), ...patch } });
+  const move = (i, by) => {
+    const order = [...look.order];
+    [order[i], order[i + by]] = [order[i + by], order[i]];
+    put({ order });
+  };
+  const toggle = (k) => put({ hidden: look.hidden.includes(k) ? look.hidden.filter((x) => x !== k) : [...look.hidden, k] });
+  const label = Object.fromEntries(SECTIONS);
+  useEffect(() => { // load every pair once so each chip shows its own font
+    const href = fontsHref(FONT_PAIRS.flatMap(([, p]) => p || []));
+    if (href && !document.querySelector(`link[href="${href}"]`)) document.head.appendChild(Object.assign(document.createElement("link"), { rel: "stylesheet", href }));
+  }, []);
+  return (
+    <div>
+      <p className="st-muted">Compose the card on top of the design: what shows, in which order, with your own headings, fonts and colours. The preview updates as you go.</p>
+      <div className="st-card">
+        <h3>Sections</h3>
+        <ul className="st-list st-sections">
+          {look.order.map((k, i) => (
+            <li key={k} className={look.hidden.includes(k) ? "off" : ""}>
+              <div><b>{label[k]}</b>
+                <input placeholder={`Heading (default: ${label[k]})`} value={headings[k] || ""} maxLength={60}
+                  onChange={(e) => setHeadings({ ...headings, [k]: e.target.value })}
+                  onBlur={() => (headings[k] || "") !== (look.headings[k] || "") && put({ headings })} /></div>
+              <div className="st-actions">
+                <button className="st-icon" disabled={busy || i === 0} onClick={() => move(i, -1)} aria-label="Move up">↑</button>
+                <button className="st-icon" disabled={busy || i === look.order.length - 1} onClick={() => move(i, 1)} aria-label="Move down">↓</button>
+                <button className="st-secondary" disabled={busy} onClick={() => toggle(k)}>{look.hidden.includes(k) ? "Show" : "Hide"}</button>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div className="st-card">
+        <h3>Fonts</h3>
+        <div className="st-chips">
+          {FONT_PAIRS.map(([name, pair]) => (
+            <button key={name} type="button" className={JSON.stringify(look.fonts) === JSON.stringify(pair) ? "on" : ""}
+              style={pair ? { fontFamily: `"${pair[0]}", serif` } : undefined} onClick={() => put({ fonts: pair })}>{name}</button>
+          ))}
+        </div>
+      </div>
+      <div className="st-card">
+        <h3>Colours</h3>
+        <div className="st-row st-colours">
+          {[["deep", "Main"], ["accent", "Accent"], ["paper", "Background"]].map(([k, l]) => (
+            <label key={k}>{l}<input type="color" value={colours[k]} onChange={(e) => put({ colours: { ...colours, [k]: e.target.value } })} /></label>
+          ))}
+          {look.colours && <button className="st-link" onClick={() => put({ colours: null })}>Use the design's colours</button>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function AskCreator({ inv, run, busy }) {
+  const client = useClient();
+  const [request, setRequest] = useState(undefined);
+  const [note, setNote] = useState("");
+  useEffect(() => { client.creatorRequest(inv.id).then(setRequest).catch(() => setRequest(null)); }, [inv.id]);
+  if (request === undefined) return null;
+  if (request?.status === "OPEN") {
+    return (
+      <div className="st-card"><h3>Asked for a creator ✓</h3>
+        <p className="st-muted">A creator will pick it up and start building; we'll mail you who. You can keep editing meanwhile.</p>
+        <button className="st-link" disabled={busy} onClick={() => run(async () => { await client.cancelCreatorRequest(inv.id); setRequest(null); })}>Cancel the request</button></div>
+    );
+  }
+  if (request?.status === "TAKEN") return <div className="st-card"><h3>{request.takenByName || "A creator"} is making your card</h3><p className="st-muted">You'll see their changes here. You pay and publish when you're happy.</p></div>;
+  return (
+    <div className="st-card">
+      <h3>Stuck? Ask a creator to make it</h3>
+      <p className="st-muted">Most couples finish in a few minutes. If you'd rather someone does it, tell us what you'd like and a creator will build it for you. You still pay only when you publish.</p>
+      <textarea rows={3} maxLength={1000} placeholder="Wedding date and city, the style you like, anything else" value={note} onChange={(e) => setNote(e.target.value)} />
+      <button className="st-secondary" disabled={busy} onClick={() => run(async () => setRequest(await client.askCreator(inv.id, note)))}>Ask a creator</button>
+    </div>
+  );
+}
+
+/** Creators (opened from the creator app) see couples who asked for help and take one. */
+function CreatorRequests({ onTaken }) {
+  const client = useClient();
+  const [rows, setRows] = useState(null);
+  const { busy, error, run } = useAsync();
+  const load = useCallback(() => client.openRequests().then(setRows).catch(() => setRows([])), []);
+  useEffect(() => { load(); }, [load]);
+  if (!rows) return null;
+  return (
+    <div className="st-card">
+      <h3>Couples asking for a creator</h3>
+      <Err text={error} />
+      {!rows.length && <p className="st-muted">No open requests right now.</p>}
+      <ul className="st-list">
+        {rows.map((r) => (
+          <li key={r.id}>
+            <div><b>{r.brideName || "Bride"} & {r.groomName || "Groom"}</b>{r.weddingCity ? ` · ${r.weddingCity}` : ""}
+              {r.firstEventAt && <> · {new Date(r.firstEventAt).toLocaleDateString("en-IN", { dateStyle: "medium" })}</>}
+              {r.note && <><br /><small>{r.note}</small></>}</div>
+            <button className="st-primary" disabled={busy} onClick={() => run(async () => { await client.takeRequest(r.id); onTaken(r.invitationId); }).then(load)}>Take this</button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function TeamTab({ inv, account, run, busy, reload }) {
+  const client = useClient();
+  const owner = inv.ownerAccountId === account.id;
+  const [helper, setHelper] = useState({ email: "", name: "" });
+  const [couple, setCouple] = useState({ email: "", name: "", phone: "" });
+  const ownerOf = inv.members.find((m) => m.role === "OWNER");
+  return (
+    <div>
+      <div className="st-card">
+        <h3>Who works on this card</h3>
+        <ul className="st-list">
+          {inv.members.map((m) => (
+            <li key={m.accountId}>
+              <div><b>{m.name || m.email}</b>{m.accountId === account.id ? " (you)" : ""}<br />
+                <small className="st-muted">{m.email} · {m.role === "OWNER" ? "the couple: publishes and pays" : "creator: can edit"}</small></div>
+              {m.role !== "OWNER" && (owner || m.accountId === account.id) && (
+                <button className="st-secondary" disabled={busy} onClick={() => run(async () => { await client.removeMember(inv.id, m.accountId); reload(); })}>
+                  {m.accountId === account.id ? "Leave" : "Remove"}
+                </button>
+              )}
+            </li>
+          ))}
+        </ul>
+      </div>
+      {owner && !account.creatorUserId && <AskCreator inv={inv} run={run} busy={busy} />}
+      {owner && (
+        <div className="st-card">
+          <h3>Know a creator? Add them</h3>
+          <p className="st-muted">Add your creator's email: they sign in with it and can edit this card. Only you pay and publish.</p>
+          <form className="st-row" onSubmit={(e) => { e.preventDefault(); run(async () => { await client.addMember(inv.id, helper.email, helper.name); setHelper({ email: "", name: "" }); reload(); }); }}>
+            <input type="email" placeholder="Creator's email" value={helper.email} onChange={(e) => setHelper({ ...helper, email: e.target.value })} required />
+            <input placeholder="Name (optional)" value={helper.name} onChange={(e) => setHelper({ ...helper, name: e.target.value })} maxLength={120} />
+            <button className="st-secondary" disabled={busy}>Add creator</button>
+          </form>
+        </div>
+      )}
+      {owner && !inv.publishedAt && (
+        <div className="st-card">
+          <h3>Made this for a couple? Hand it over</h3>
+          <p className="st-muted">The couple becomes the owner: they get a mail, sign in with their email, check the card, pay and publish. You stay on as their creator and can keep editing.</p>
+          <form className="st-row" onSubmit={(e) => { e.preventDefault(); run(async () => { await client.handover(inv.id, couple.email, couple.name, couple.phone); reload(); }); }}>
+            <input type="email" placeholder="Couple's email" value={couple.email} onChange={(e) => setCouple({ ...couple, email: e.target.value })} required />
+            <input placeholder="Name" value={couple.name} onChange={(e) => setCouple({ ...couple, name: e.target.value })} maxLength={120} />
+            <input placeholder="Phone" inputMode="tel" value={couple.phone} onChange={(e) => setCouple({ ...couple, phone: e.target.value })} maxLength={16} />
+            <button className="st-primary" disabled={busy}>Hand over</button>
+          </form>
+        </div>
+      )}
+      {!owner && <p className="st-muted">You're helping {ownerOf?.name || ownerOf?.email || "the couple"}. They publish and pay; AI portraits and videos you order come from their wallet.</p>}
+    </div>
+  );
+}
+
+function FamilyRows({ label, rows, onChange }) {
+  const set = (i, key, value) => onChange(rows.map((r, j) => (j === i ? { ...r, [key]: value } : r)));
+  return (
+    <fieldset className="st-family">
+      <legend>{label}</legend>
+      {rows.map((r, i) => (
+        <div key={i} className="st-row">
+          <input placeholder="Daughter of / Grandson of" value={r.relation} onChange={(e) => set(i, "relation", e.target.value)} />
+          <input placeholder="Smt. Anita & Shri Rajesh Sharma" value={r.name} onChange={(e) => set(i, "name", e.target.value)} />
+          <button type="button" className="st-icon" onClick={() => onChange(rows.filter((_, j) => j !== i))} aria-label="Remove">×</button>
+        </div>
+      ))}
+      <button type="button" className="st-link" onClick={() => onChange([...rows, { relation: "", name: "" }])}>+ Add a family line</button>
+    </fieldset>
+  );
+}
+
+function CoupleTab({ inv, save, busy }) {
+  const [f, setF] = useState({ brideName: inv.brideName || "", groomName: inv.groomName || "", brideFamily: inv.brideFamily || [], groomFamily: inv.groomFamily || [], story: inv.story || "", hashtag: inv.hashtag || "", weddingCity: inv.weddingCity || "" });
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const clean = (rows) => rows.filter((r) => r.relation.trim() && r.name.trim());
+  // Saved whenever they leave a field (and on Save), so "Next" or another tab never loses what they typed.
+  const payload = () => ({ ...f, brideFamily: clean(f.brideFamily), groomFamily: clean(f.groomFamily) });
+  const saved = useRef(JSON.stringify(payload()));
+  const saveIfChanged = () => {
+    const next = JSON.stringify(payload());
+    if (next === saved.current) return;
+    saved.current = next;
+    save(payload());
+  };
+  return (
+    <form onSubmit={(e) => { e.preventDefault(); saved.current = JSON.stringify(payload()); save(payload()); }} onBlur={saveIfChanged}>
+      <div className="st-row">
+        <label>Bride's name<input value={f.brideName} onChange={set("brideName")} maxLength={80} /></label>
+        <label>Groom's name<input value={f.groomName} onChange={set("groomName")} maxLength={80} /></label>
+      </div>
+      <FamilyRows label="Bride's family" rows={f.brideFamily} onChange={(v) => setF({ ...f, brideFamily: v })} />
+      <FamilyRows label="Groom's family" rows={f.groomFamily} onChange={(v) => setF({ ...f, groomFamily: v })} />
+      <label>Your story <small className="st-muted">(optional)</small><textarea rows={4} value={f.story} onChange={set("story")} maxLength={2000} /></label>
+      <div className="st-row">
+        <label>Hashtag<input value={f.hashtag} onChange={set("hashtag")} maxLength={60} placeholder="#PriyaKiRahul" /></label>
+        <label>City<input value={f.weddingCity} onChange={set("weddingCity")} maxLength={60} /></label>
+      </div>
+      <button className="st-primary" disabled={busy}>Save</button>
+    </form>
+  );
+}
+
+/** Venue on Google Maps: a live map from the name and address as they type, a button to find the
+ * exact place, and an optional pasted link (a shared pin) that wins over the search. */
+function VenuePicker({ f, set }) {
+  const maps = mapsFor(f);
+  return (
+    <div className="st-venue">
+      {maps?.embed && <iframe title="Venue map" src={maps.embed} loading="lazy" referrerPolicy="no-referrer-when-downgrade" />}
+      <div className="st-row">
+        <label>Google Maps link <small className="st-muted">(optional: paste the pin you share on WhatsApp)</small>
+          <input type="url" value={f.mapUrl} onChange={set("mapUrl")} placeholder="https://maps.app.goo.gl/…" /></label>
+      </div>
+      {maps && <a className="st-link" href={maps.open} target="_blank" rel="noopener noreferrer">Find on Google Maps ↗</a>}
+      <p className="st-muted st-small">Guests see this map and a directions button on the invitation.</p>
+    </div>
+  );
+}
+
+const emptyEvent = { type: "WEDDING", title: "", date: "", time: "19:00", venueName: "", venueAddress: "", mapUrl: "", dressCode: "", note: "" };
+/** Ready-made tag lines per function; the couple can also write their own. Saved as the event's note. */
+const TAGLINES = {
+  HALDI: ["Let the colours of love begin", "A splash of haldi, a lot of love"],
+  MEHNDI: ["Henna, laughter and love", "Every pattern tells our story"],
+  SANGEET: ["An evening of music and dance", "Let's dance into forever"],
+  WEDDING: ["Two hearts, one soul", "Together with our families", "Shubh Vivah"],
+  RECEPTION: ["Celebrate with us", "An evening of love, food and dance"],
+  OTHER: ["Join us to celebrate"],
+};
+const OWN = "__own__";
+const MAX_PHOTOS = 10;
+
+function TaglinePicker({ type, value, onChange }) {
+  const options = TAGLINES[type] || TAGLINES.OTHER;
+  const [own, setOwn] = useState(Boolean(value) && !options.includes(value));
+  return (
+    <label>Tag line <small className="st-muted">(optional)</small>
+      <select value={own ? OWN : value} onChange={(e) => {
+        const v = e.target.value;
+        setOwn(v === OWN);
+        onChange(v === OWN ? "" : v);
+      }}>
+        <option value="">No tag line</option>
+        {options.map((o) => <option key={o} value={o}>{o}</option>)}
+        <option value={OWN}>Write my own…</option>
+      </select>
+      {own && <input value={value} onChange={(e) => onChange(e.target.value)} maxLength={120} placeholder="Your own line" autoFocus />}
+    </label>
+  );
+}
+const fmtWhen = (iso) => new Date(iso).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kolkata" });
+
+function EventsTab({ inv, reload, run, busy }) {
+  const client = useClient();
+  const [f, setF] = useState(emptyEvent);
+  const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
+  const move = (i, by) => {
+    const ids = inv.events.map((x) => x.id);
+    [ids[i], ids[i + by]] = [ids[i + by], ids[i]];
+    run(async () => { await client.reorderEvents(inv.id, ids); reload(); });
+  };
+  const add = (e) => {
+    e.preventDefault();
+    const label = EVENT_TYPES.find(([v]) => v === f.type)?.[1];
+    run(async () => {
+      await client.addEvent(inv.id, {
+        type: f.type, title: f.title || label, startsAt: `${f.date}T${f.time}:00+05:30`,
+        venueName: f.venueName || null, venueAddress: f.venueAddress || null, mapUrl: f.mapUrl || null, dressCode: f.dressCode || null, note: f.note || null,
+      });
+      setF(emptyEvent); reload();
+    });
+  };
+  return (
+    <div>
+      <ul className="st-list">
+        {inv.events.map((e, i) => (
+          <li key={e.id}>
+            <div><span className="st-tag">{e.type.toLowerCase()}</span> <b>{e.title}</b>{e.note && <> · <i>{e.note}</i></>}<br /><small>{fmtWhen(e.startsAt)}{e.venueName ? ` · ${e.venueName}` : ""}</small></div>
+            <span className="st-row-actions">
+              <button className="st-icon" disabled={busy || i === 0} onClick={() => move(i, -1)} aria-label="Move up">↑</button>
+              <button className="st-icon" disabled={busy || i === inv.events.length - 1} onClick={() => move(i, 1)} aria-label="Move down">↓</button>
+              <button className="st-icon" onClick={() => run(async () => { await client.deleteEvent(inv.id, e.id); reload(); })} aria-label="Delete">×</button>
+            </span>
+          </li>
+        ))}
+        {inv.events.length > 1 && <li className="st-muted st-small">Guests see the functions in this order. Use ↑ ↓ to change it.</li>}
+        {!inv.events.length && <li className="st-muted">No functions yet. Add Haldi, Mehndi, Sangeet, the wedding and the reception, each with its own date.</li>}
+      </ul>
+      <form onSubmit={add} className="st-card">
+        <h3>Add a function</h3>
+        <div className="st-row">
+          <label>Type<select value={f.type} onChange={set("type")}>{EVENT_TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+          <label>Event name<input value={f.title} onChange={set("title")} placeholder={EVENT_TYPES.find(([v]) => v === f.type)?.[1]} maxLength={80} /></label>
+        </div>
+        <div className="st-row">
+          <label>Date<input type="date" value={f.date} onChange={set("date")} required /></label>
+          <label>Time (IST)<input type="time" value={f.time} onChange={set("time")} required /></label>
+        </div>
+        <TaglinePicker key={f.type} type={f.type} value={f.note} onChange={(note) => setF({ ...f, note })} />
+        <label>Venue<input value={f.venueName} onChange={set("venueName")} maxLength={120} /></label>
+        <label>Address<input value={f.venueAddress} onChange={set("venueAddress")} maxLength={300} /></label>
+        <VenuePicker f={f} set={set} />
+        <div className="st-row">
+          <label>Dress code<input value={f.dressCode} onChange={set("dressCode")} maxLength={120} placeholder="Shades of yellow" /></label>
+        </div>
+        <button className="st-primary" disabled={busy}>Add function</button>
+      </form>
+    </div>
+  );
+}
+
+function PhotosTab({ inv, reload, run, busy, save }) {
+  const client = useClient();
+  const [kind, setKind] = useState("COUPLE");
+  const [consent, setConsent] = useState(false);
+  const photos = inv.media.filter((m) => m.kind !== "VIDEO" && m.kind !== "MUSIC");
+  const uploaded = inv.media.filter((m) => m.kind === "COUPLE" || m.kind === "MEMORY").length;
+  const room = Math.max(0, MAX_PHOTOS - uploaded);
+  const upload = (files) => run(async () => {
+    for (const file of files.slice(0, room)) await client.upload(inv.id, kind, file, consent);
+    reload();
+  });
+  return (
+    <div>
+      <div className="st-card">
+        <div className="st-chips">
+          {[["COUPLE", "Couple photos"], ["MEMORY", "Memories"]].map(([v, l]) => <button key={v} type="button" className={kind === v ? "on" : ""} onClick={() => setKind(v)}>{l}</button>)}
+        </div>
+        {kind === "COUPLE" && (
+          <label className="st-check"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /> These are our faces, and we agree to use them for AI portraits.</label>
+        )}
+        <p className="st-muted st-small">Your journey together: up to {MAX_PHOTOS} of your own photos. {uploaded} of {MAX_PHOTOS} added.</p>
+        <p className="st-muted st-small">Tap "Make hero picture" on the photo that should sit at the centre of your card (otherwise the first photo is used).</p>
+        <label className="st-drop">
+          <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(e) => { upload([...e.target.files]); e.target.value = ""; }} disabled={busy || !room} />
+          {busy ? "Uploading…" : room ? `Choose photos (up to ${room} more; JPG, PNG or WebP, 10 MB each)` : `All ${MAX_PHOTOS} photos added. Delete one to add another.`}
+        </label>
+      </div>
+      <div className="st-photos">
+        {photos.map((m) => (
+          <figure key={m.id} className={inv.coverMediaId === m.id ? "cover" : ""}>
+            <img src={m.url} alt="" loading="lazy" />
+            <figcaption>
+              <span className="st-tag">{m.kind.toLowerCase()}</span>
+              <button className="st-link" onClick={() => save({ coverMediaId: m.id })}>{inv.coverMediaId === m.id ? "★ Hero picture" : "Make hero picture"}</button>
+              <button className="st-icon" onClick={() => run(async () => { await client.deleteMedia(inv.id, m.id); reload(); })} aria-label="Delete">×</button>
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function GuestsTab({ inv, reload, run, busy, seeAs }) {
+  const client = useClient();
+  const [guests, setGuests] = useState([]);
+  const [group, setGroup] = useState({ name: "", eventIds: [] });
+  const [g, setG] = useState({ name: "", phone: "", groupId: "", partySize: 1 });
+  const [csv, setCsv] = useState("");
+  const load = useCallback(() => client.guests(inv.id).then(setGuests).catch(() => {}), [inv.id]);
+  useEffect(() => { load(); }, [load]);
+  const groupName = (id) => inv.groups.find((x) => x.id === id)?.name || "—";
+  const toggle = (id) => setGroup({ ...group, eventIds: group.eventIds.includes(id) ? group.eventIds.filter((x) => x !== id) : [...group.eventIds, id] });
+  const shareText = (guest) => encodeURIComponent(`Namaste ${guest.name}! ${inv.brideName?.split(" ")[0]} & ${inv.groomName?.split(" ")[0]} invite you to their wedding: ${guest.personalUrl}`);
+  const waLink = (guest) => {
+    const digits = (guest.phone || "").replace(/\D/g, "");
+    const to = digits.length === 10 ? "91" + digits : digits; // Indian numbers saved without the country code
+    return `https://wa.me/${to}?text=${shareText(guest)}`;
+  };
+  // Opens their own mail app with the guest's personal link written in (nothing is sent from our servers).
+  const mailLink = (guest) => `mailto:${encodeURIComponent(guest.email)}?subject=${encodeURIComponent(`Invitation: ${inv.brideName || ""} & ${inv.groomName || ""}`)}&body=${shareText(guest)}`;
+  const sent = (guest) => { if (!guest.sentAt) client.markSent(inv.id, guest.id).then(load).catch(() => {}); };
+  const next = guests.find((x) => x.personalUrl && !x.sentAt);
+  const download = () => run(async () => {
+    const text = await client.exportCsv(inv.id);
+    const url = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
+    Object.assign(document.createElement("a"), { href: url, download: "guests.csv" }).click();
+    URL.revokeObjectURL(url);
+  });
+  return (
+    <div>
+      <div className="st-card">
+        <h3>Groups <small className="st-muted">(tag the functions each group is invited to; no tags = all)</small></h3>
+        <ul className="st-list">
+          {inv.groups.map((x) => (
+            <li key={x.id}><div><b>{x.name}</b> · {x.guestCount} guests<br /><small>{x.eventIds.length ? inv.events.filter((e) => x.eventIds.includes(e.id)).map((e) => e.title).join(", ") : "All functions"}</small></div>
+              <button className="st-icon" onClick={() => run(async () => { await client.deleteGroup(inv.id, x.id); reload(); })} aria-label="Delete">×</button></li>
+          ))}
+        </ul>
+        <form onSubmit={(e) => { e.preventDefault(); run(async () => { await client.createGroup(inv.id, group); setGroup({ name: "", eventIds: [] }); reload(); }); }}>
+          <input placeholder="Office friends, Mama ji's family…" value={group.name} onChange={(e) => setGroup({ ...group, name: e.target.value })} required maxLength={60} />
+          <div className="st-chips">{inv.events.map((e) => <button key={e.id} type="button" className={group.eventIds.includes(e.id) ? "on" : ""} onClick={() => toggle(e.id)}>{e.title}</button>)}</div>
+          <button className="st-secondary" disabled={busy}>Add group</button>
+        </form>
+      </div>
+      <div className="st-card">
+        <h3>Add a guest</h3>
+        <form className="st-row" onSubmit={(e) => { e.preventDefault(); run(async () => { await client.addGuests(inv.id, [{ ...g, groupId: g.groupId || null, partySize: Number(g.partySize) || 1 }]); setG({ ...g, name: "", phone: "" }); load(); reload(); }); }}>
+          <input placeholder="Name" value={g.name} onChange={(e) => setG({ ...g, name: e.target.value })} required maxLength={120} />
+          <input placeholder="Phone" value={g.phone} onChange={(e) => setG({ ...g, phone: e.target.value })} maxLength={20} />
+          <select value={g.groupId} onChange={(e) => setG({ ...g, groupId: e.target.value })}><option value="">No group</option>{inv.groups.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
+          <input type="number" min="1" max="20" value={g.partySize} onChange={(e) => setG({ ...g, partySize: e.target.value })} title="People in the party" />
+          <button className="st-secondary" disabled={busy}>Add</button>
+        </form>
+        <details>
+          <summary>Paste many from a spreadsheet</summary>
+          <textarea rows={5} placeholder={"name,phone,group,party size\nNeha,9833333333,College friends,1"} value={csv} onChange={(e) => setCsv(e.target.value)} />
+          <button className="st-secondary" disabled={busy || !csv.trim()} onClick={() => run(async () => { await client.importCsv(inv.id, csv); setCsv(""); load(); reload(); })}>Import</button>
+        </details>
+      </div>
+      <div className="st-toolbar"><b>{guests.length} guests</b><button className="st-link" onClick={download}>Download CSV</button></div>
+      {inv.status !== "PUBLISHED" && guests.length > 0 && <p className="st-muted">Each guest gets a personal link once you publish.</p>}
+      {inv.plan !== "GUESTS" && (
+        <div className="st-card st-upsell"><b>Personal cards come with the guest tool ({rupees(299900)} plan)</b>
+          <p className="st-muted">Each guest gets their own card with their name and only their functions, sent from here on WhatsApp, and you see who opened and replied. {inv.plan === "LINK" ? "Add it from the Publish tab." : "Choose it when you publish."} You can build the list now, and tap "See their card" to see what each guest will get.</p></div>
+      )}
+      {inv.status === "PUBLISHED" && inv.plan === "GUESTS" && guests.length > 0 && (
+        <div className="st-card st-send">
+          <div className="st-stats">
+            <span><b>{guests.filter((x) => x.sentAt).length}</b> sent</span>
+            <span><b>{guests.filter((x) => x.openedAt).length}</b> opened</span>
+            <span><b>{guests.filter((x) => x.rsvps.length).length}</b> replied</span>
+          </div>
+          {next ? (
+            <>
+              <p>Next: <b>{next.name}</b>{next.phone ? ` · ${next.phone}` : " (no phone: you'll pick the chat in WhatsApp)"}</p>
+              <a className="st-wa" href={waLink(next)} target="_blank" rel="noopener noreferrer" onClick={() => sent(next)}>Send on WhatsApp</a>
+              <p className="st-muted">Each guest gets their own card with their name and only the functions they're invited to. Tap, send in WhatsApp, come back and tap again for the next one.</p>
+            </>
+          ) : <p className="st-ok">✓ Everyone has their card.</p>}
+        </div>
+      )}
+      <ul className="st-list">
+        {guests.map((x) => (
+          <li key={x.id}>
+            <div><b>{x.name}</b> {x.partySize > 1 ? `+${x.partySize - 1}` : ""} <small className="st-muted">{groupName(x.groupId)}</small>
+              <br /><small>{x.rsvps.map((r) => `${inv.events.find((e) => e.id === r.eventId)?.title || ""}: ${r.answer.toLowerCase()}`).join(" · ") || "No reply yet"}</small></div>
+            <div className="st-actions">
+              {x.personalUrl && <small className="st-muted">{x.openedAt ? "opened" : x.sentAt ? "sent" : ""}</small>}
+              {x.personalUrl && <a className="st-wa" href={waLink(x)} target="_blank" rel="noopener noreferrer" onClick={() => sent(x)}>WhatsApp</a>}
+              {x.personalUrl && x.email && <a className="st-link" href={mailLink(x)} onClick={() => sent(x)}>Email</a>}
+              {x.personalUrl && <button className="st-link" onClick={() => navigator.clipboard?.writeText(x.personalUrl)}>Copy link</button>}
+              <button className="st-link" onClick={() => seeAs({ name: x.name, partySize: x.partySize, eventIds: inv.groups.find((g) => g.id === x.groupId)?.eventIds || [] })}>See their card</button>
+              <button className="st-icon" onClick={() => run(async () => { await client.deleteGuest(inv.id, x.id); load(); reload(); })} aria-label="Delete">×</button>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function PortraitsTab({ inv, wallet, run, busy, reload, openWallet }) {
+  const client = useClient();
+  const [styles, setStyles] = useState([]);
+  const [jobs, setJobs] = useState([]);
+  const [style, setStyle] = useState("");
+  const [picked, setPicked] = useState([]);
+  const [consent, setConsent] = useState(false);
+  const load = useCallback(() => client.portraits(inv.id).then(setJobs).catch(() => {}), [inv.id]);
+  useEffect(() => { client.templates("PORTRAIT").then(setStyles).catch(() => {}); load(); }, [load]);
+  useEffect(() => {
+    if (!jobs.some((j) => j.status === "QUEUED" || j.status === "RUNNING")) return undefined;
+    const t = setTimeout(() => { load(); reload(); }, 5000);
+    return () => clearTimeout(t);
+  }, [jobs, load, reload]);
+  const faces = inv.media.filter((m) => m.kind === "COUPLE");
+  const price = (wallet?.pricesPaise?.PORTRAIT_PACK || 0) + (styles.find((s) => s.code === style)?.pricePaise || 0);
+  const pick = (id) => setPicked(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id].slice(-2));
+  return (
+    <div>
+      <p className="st-muted">Pick a style and one or two clear photos of your faces. You get 4 portraits in that style, made from your own features, ready to add to the invitation.</p>
+      <div className="st-tpl-grid st-tpl-small">
+        {styles.map((s) => (
+          <button key={s.code} type="button" className={`st-style${style === s.code ? " on" : ""}`} onClick={() => setStyle(s.code)}>
+            <strong>{s.name}</strong><small>{s.mood}</small>
+          </button>
+        ))}
+      </div>
+      <h3>Your photos</h3>
+      {!faces.length && <p className="st-muted">Upload a couple photo in the Photos tab first.</p>}
+      <div className="st-photos st-photos-pick">
+        {faces.map((m) => <figure key={m.id} className={picked.includes(m.id) ? "cover" : ""} onClick={() => pick(m.id)}><img src={m.url} alt="" /></figure>)}
+      </div>
+      <label className="st-check"><input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} /> These faces are ours, or we have the consent of everyone in them.</label>
+      <button className="st-primary" disabled={busy || !style || !picked.length || !consent} onClick={() => run(async () => { await client.orderPortraits(inv.id, style, picked, newKey()); load(); })}>
+        Make 4 portraits · {rupees(price)} from wallet
+      </button>
+      {wallet && wallet.balancePaise < price && <p className="st-muted">Your wallet has {rupees(wallet.balancePaise)}. <button className="st-link" onClick={openWallet}>Add money</button> (UPI, card or netbanking), then make your portraits.</p>}
+      <ul className="st-jobs">
+        {jobs.map((j) => (
+          <li key={j.id}>
+            <div><b>{styles.find((s) => s.code === j.styleCode)?.name || j.styleCode}</b> <span className={`st-tag st-${j.status.toLowerCase()}`}>{j.status.toLowerCase()}</span>{j.error && <small className="st-muted"> {j.error} (refunded)</small>}</div>
+            <div className="st-photos">{j.outputs.map((o) => <figure key={o.id}><img src={o.url} alt="" /></figure>)}</div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+const MUSIC_IDEAS = [
+  "Soft shehnai and sitar, joyful and warm, Indian wedding celebration",
+  "Romantic Bollywood-style instrumental with gentle strings and tabla",
+  "Festive dhol and nadaswaram, bright and celebratory",
+  "Calm flute and santoor, elegant and graceful",
+];
+
+/** The card's song: plays while guests open the card and move through it. Anyone can upload their
+ * own; a creator can have one made with AI, charged to their creator account like any AI music, and
+ * the track is copied onto the card. */
+function MusicTab({ inv, run, busy, reload }) {
+  const client = useClient();
+  const music = inv.media.find((m) => m.kind === "MUSIC");
+  const canMake = client.role === StudioRole.CREATOR;
+  const [makeMusic] = useMakeCardMusicMutation();
+  const [prompt, setPrompt] = useState(MUSIC_IDEAS[0]);
+  const [making, setMaking] = useState(false);
+  const [note, setNote] = useState("");
+  const fileRef = useRef(null);
+
+  const upload = (file) => file && run(async () => { await client.uploadMusic(inv.id, file); await reload(); });
+  const make = async () => {
+    setMaking(true); setNote("");
+    try {
+      const made = await makeMusic({ prompt: prompt.trim().slice(0, 400), durationSeconds: 60 }).unwrap();
+      if (!made?.audioUrl) { setNote("The music came back empty. Try again."); return; }
+      await run(async () => { await client.importMusic(inv.id, made.audioUrl); await reload(); });
+    } catch (err) {
+      setNote(err?.message || "Couldn't make the song. Check your wallet and try again.");
+    } finally {
+      setMaking(false);
+    }
+  };
+
+  return (
+    <div>
+      <p className="st-muted">A song that starts when guests open the card and keeps playing as they move through it. They can mute it any time.</p>
+      {music ? (
+        <div className="st-card">
+          <h3>Your card's song</h3>
+          <audio controls src={music.url} style={{ width: "100%" }} />
+          <button type="button" className="st-link" disabled={busy} onClick={() => run(async () => { await client.removeMusic(inv.id); await reload(); })}>Remove song</button>
+        </div>
+      ) : <p className="st-muted st-small">No song yet.</p>}
+      {canMake && (
+        <div className="st-card">
+          <h3>Make a song with AI</h3>
+          <div className="st-chips">{MUSIC_IDEAS.map((m) => <button key={m} type="button" className={prompt === m ? "on" : ""} onClick={() => setPrompt(m)}>{m.split(",")[0]}</button>)}</div>
+          <textarea rows={2} value={prompt} maxLength={400} onChange={(e) => setPrompt(e.target.value)} />
+          <button type="button" className="st-primary" disabled={making || busy || !prompt.trim()} onClick={make}>{making ? "Making the song… (about a minute)" : music ? "Make a new song" : "Make the song"}</button>
+          <p className="st-muted st-small">One minute of music, instrumental. Charged to your creator account like any AI music.</p>
+        </div>
+      )}
+      <div className="st-card">
+        <h3>{canMake ? "Or use your own song" : "Use your own song"}</h3>
+        <input ref={fileRef} type="file" accept="audio/mpeg,audio/mp4,audio/x-m4a,audio/wav,audio/aac,audio/ogg,.mp3,.m4a,.wav,.aac,.ogg" hidden onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ""; }} />
+        <button type="button" disabled={busy} onClick={() => fileRef.current?.click()}>Upload MP3 / M4A (up to 15 MB)</button>
+        <p className="st-muted st-small">Use music you have the right to share.</p>
+      </div>
+      {note && <p className="st-error" role="alert">{note}</p>}
+    </div>
+  );
+}
+
+/** The card's details for the creator app's AI wedding video quote form (WeddingVideoQuote). */
+export function quoteCardOf(inv) {
+  const first = inv.events.find((e) => e.type === "WEDDING") || inv.events[0];
+  return {
+    bride: inv.brideName || "", groom: inv.groomName || "", city: inv.weddingCity || "",
+    date: first ? new Date(first.startsAt).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" }) : "",
+    functions: inv.events.map((e) => e.title).join(", "),
+  };
+}
+
+/** Opens the AI wedding video quote with a card's details (set by the page). */
+const QuoteVideo = createContext(null);
+
+function VideoTab({ inv, wallet, run, busy }) {
+  const client = useClient();
+  const quoteVideo = useContext(QuoteVideo);
+  const [templates, setTemplates] = useState([]);
+  const [jobs, setJobs] = useState([]);
+  const load = useCallback(() => client.videos(inv.id).then(setJobs).catch(() => {}), [inv.id]);
+  useEffect(() => { client.templates("VIDEO").then(setTemplates).catch(() => {}); load(); }, [load]);
+  const base = wallet?.pricesPaise?.VIDEO || 0;
+  return (
+    <div>
+      <p className="st-muted">A short video invitation made from your photos and details, to send on WhatsApp and post as a Reel. Ready within 24 hours.</p>
+      {client.role === StudioRole.CREATOR && quoteVideo && (
+        <div className="st-card st-share">
+          <h3>Complete AI wedding film for this couple</h3>
+          <p className="st-muted st-small">Quote one full video made from their photos: their names, date and functions are filled in for you. You get a pay link to send them.</p>
+          <button type="button" className="st-primary" onClick={() => quoteVideo(quoteCardOf(inv))}>Quote &amp; send pay link</button>
+        </div>
+      )}
+      <div className="st-tpl-grid st-tpl-small">
+        {templates.map((t) => (
+          <div key={t.code} className="st-style">
+            <strong>{t.name}</strong><small>{t.description}</small>
+            <button className="st-secondary" disabled={busy} onClick={() => run(async () => { await client.orderVideo(inv.id, t.code, newKey()); load(); })}>Order · {rupees(base + t.pricePaise)} from wallet</button>
+          </div>
+        ))}
+      </div>
+      <ul className="st-jobs">
+        {jobs.map((j) => (
+          <li key={j.id}>
+            <b>{templates.find((t) => t.code === j.templateCode)?.name || j.templateCode}</b> <span className={`st-tag st-${j.status.toLowerCase()}`}>{j.status.toLowerCase()}</span>
+            {j.error && <small className="st-muted"> {j.error} (refunded)</small>}
+            {j.output && <video src={j.output.url} controls playsInline className="st-video" />}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+function PublishTab({ inv, account, template, run, busy, reload, pricing }) {
+  const client = useClient();
+  const owner = inv.ownerAccountId === account.id;
+  const suggestion = `${(inv.brideName || "").split(" ")[0]}-weds-${(inv.groomName || "").split(" ")[0]}`.toLowerCase();
+  const [handle, setHandle] = useState(inv.handle || suggestion);
+  const [plan, setPlan] = useState("GUESTS");
+  const [check, setCheck] = useState(null);
+  const [note, setNote] = useState("");
+  useEffect(() => {
+    if (inv.status === "PUBLISHED" || !handle) return undefined;
+    const t = setTimeout(() => client.checkHandle(inv.id, handle).then(setCheck).catch(() => {}), 400);
+    return () => clearTimeout(t);
+  }, [handle, inv.id, inv.status]);
+  const extra = template?.pricePaise || 0;
+  const planPrice = (p) => (pricing?.plansPaise?.[p] || 0) + extra;
+  const share = encodeURIComponent(`${(inv.brideName || "").split(" ")[0]} & ${(inv.groomName || "").split(" ")[0]} are getting married! Our invitation: ${inv.url}`);
+  const pay = (purpose, chosenPlan, chosenHandle) => run(async () => {
+    const result = await payWith(client, await client.checkout(inv.id, purpose, chosenPlan, chosenHandle));
+    if (result?.publishProblem) setNote(`Paid ✓. ${result.publishProblem}`);
+    reload();
+  });
+
+  if (!owner) {
+    const o = inv.members.find((m) => m.role === "OWNER");
+    return <div className="st-card"><h3>Ready for the couple</h3><p>Only {o?.name || o?.email || "the couple"} can pay and publish. Tell them the card is ready; they sign in at dalaillama.in/invite-studio with {o?.email || "their email"}.</p></div>;
+  }
+  if (inv.status === "PUBLISHED") {
+    return (
+      <div className="st-card st-live">
+        <h3>Your invitation is live 🎉</h3>
+        <a className="st-url" href={inv.url} target="_blank" rel="noopener noreferrer">{inv.url}</a>
+        <div className="st-actions">
+          <button className="st-secondary" onClick={() => navigator.clipboard?.writeText(inv.url)}>Copy link</button>
+          <a className="st-wa" href={`https://wa.me/?text=${share}`} target="_blank" rel="noopener noreferrer">Share on WhatsApp</a>
+        </div>
+        {inv.plan === "GUESTS"
+          ? <p className="st-muted">Send each guest their own card (their name, only their functions) from the Guests tab.</p>
+          : <div className="st-card st-upsell"><b>Send a personal card to every guest</b><p className="st-muted">Guest list, each guest's name on their card, only the functions they're invited to, WhatsApp sending and who opened / replied.</p>
+              <button className="st-primary" disabled={busy} onClick={() => pay("UPGRADE")}>Add the guest tool · {rupees((pricing?.plansPaise?.GUESTS || 0) - (pricing?.plansPaise?.LINK || 0))}</button></div>}
+        <p className="st-muted">Live until {new Date(inv.expiresAt).toLocaleDateString("en-IN", { dateStyle: "long" })}.</p>
+        <button className="st-link" disabled={busy} onClick={() => pay("EXTEND")}>Keep it live 6 more months · {rupees(pricing?.pricesPaise?.EXTEND)}</button>
+      </div>
+    );
+  }
+  const handleOk = !check || check.available;
+  return (
+    <div className="st-card">
+      <h3>Choose your link</h3>
+      <div className="st-handle"><span>dalaillama.in/w/</span><input value={handle} onChange={(e) => setHandle(e.target.value.toLowerCase())} maxLength={48} /></div>
+      {check && (check.available ? <p className="st-ok">✓ {check.handle} is yours if you publish now</p> : (
+        <div><p className="st-error">{check.problem === "TAKEN" ? "Taken." : check.problem === "RESERVED" ? "That word is reserved." : "Use letters, numbers and single hyphens (3 to 48)."} Try:</p>
+          <div className="st-chips">{check.suggestions.map((x) => <button key={x} type="button" onClick={() => setHandle(x)}>{x}</button>)}</div></div>
+      ))}
+      {note && <p className="st-ok">{note}</p>}
+      {inv.plan ? (
+        <>
+          <p className="st-ok">Paid ✓ Pick a free link and publish.</p>
+          <button className="st-primary" disabled={busy || !handleOk} onClick={() => run(async () => { await client.publish(inv.id, check?.handle || handle, newKey()); reload(); })}>Publish</button>
+        </>
+      ) : (
+        <>
+          <h3>Choose your plan</h3>
+          <div className="st-plans">
+            <button type="button" className={plan === "LINK" ? "on" : ""} onClick={() => setPlan("LINK")}>
+              <b>Your card + link</b><span className="st-price">{rupees(planPrice("LINK"))}</span>
+              <small>Your card goes live at your own link. You share it on WhatsApp yourself. Guests RSVP and open maps.</small>
+            </button>
+            <button type="button" className={plan === "GUESTS" ? "on" : ""} onClick={() => setPlan("GUESTS")}>
+              <b>Card + guest tool</b><span className="st-price">{rupees(planPrice("GUESTS"))}</span>
+              <small>Everything above, plus your guest list: each guest gets their own card with their name and only their functions, sent from here on WhatsApp, and you see who opened and replied.</small>
+            </button>
+          </div>
+          {extra > 0 && <p className="st-muted">Includes {rupees(extra)} for the {template.name} design.</p>}
+          <button className="st-primary" disabled={busy || !handleOk} onClick={() => pay("CARD", plan, check?.handle || handle)}>Pay {rupees(planPrice(plan))} & get my link</button>
+          <p className="st-muted">UPI, card or netbanking through Razorpay. The link goes live the moment you pay and stays live until 60 days after your last function.</p>
+        </>
+      )}
+    </div>
+  );
+}
+
+function RsvpTab({ inv }) {
+  const client = useClient();
+  const [rows, setRows] = useState([]);
+  useEffect(() => { client.rsvps(inv.id).then(setRows).catch(() => {}); }, [inv.id]);
+  return (
+    <table className="st-table">
+      <thead><tr><th>Function</th><th>Yes</th><th>Maybe</th><th>No</th><th>Waiting</th><th>Heads</th></tr></thead>
+      <tbody>{rows.map((r) => <tr key={r.eventId}><td>{r.title}</td><td>{r.yes}</td><td>{r.maybe}</td><td>{r.no}</td><td>{r.pending}</td><td><b>{r.headcountYes}</b></td></tr>)}</tbody>
+    </table>
+  );
+}
+
+// ---- editor -----------------------------------------------------------------------------------
+
+function Editor({ id, fresh = false, account, templates, pricing, wallet, refreshWallet, openWallet, back }) {
+  const client = useClient();
+  const [inv, setInv] = useState(null);
+  const [tab, setTab] = useState(fresh ? "couple" : "design");
+  const [showPreview, setShowPreview] = useState(false);
+  const [asGuest, setAsGuest] = useState(null);
+  const step = MAIN_STEPS.indexOf(tab);
+  const next = step >= 0 && step < MAIN_STEPS.length - 1 ? TABS.find(([k]) => k === MAIN_STEPS[step + 1]) : null;
+  const goTo = (k) => {
+    setTab(k);
+    setShowPreview(false);
+    // Phones: keep the chosen tab in view in the swipeable row, and start the step from its top.
+    requestAnimationFrame(() => {
+      document.querySelector(`.st-tabs [data-tab="${k}"]`)?.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
+      document.querySelector(".st-tabs")?.scrollIntoView({ block: "nearest" });
+    });
+  };
+  const { busy, error, run } = useAsync();
+  const reload = useCallback(() => client.get(id).then(setInv), [client, id]);
+  // The first load can fail (offline, timed out, card gone): say so, with Retry, never spin forever.
+  const [loadError, setLoadError] = useState("");
+  const load = useCallback(() => {
+    setLoadError("");
+    client.get(id).then(setInv, (e) => setLoadError(e?.message || "Couldn't open this invitation."));
+  }, [client, id]);
+  useEffect(() => { load(); }, [load]);
+  const save = (patch) => run(async () => setInv(await client.update(id, patch)));
+  const template = templates.find((t) => t.code === inv?.templateCode);
+
+  const preview = useMemo(() => inv && ({
+    ...inv,
+    template,
+    cover: inv.media.find((m) => m.id === inv.coverMediaId) || null,
+    photos: inv.media.filter((m) => m.kind !== "VIDEO" && m.kind !== "MUSIC"),
+    music: inv.media.find((m) => m.kind === "MUSIC") || null,
+    // "See their card": the guest's name and only the functions their group is invited to.
+    events: asGuest?.eventIds?.length ? inv.events.filter((e) => asGuest.eventIds.includes(e.id)) : inv.events,
+    guest: asGuest ? { name: asGuest.name, partySize: asGuest.partySize, rsvps: [] } : null,
+  }), [inv, template, asGuest]);
+
+  if (!inv && loadError) {
+    return (
+      <div className="st-card" role="alert">
+        <p className="st-error">{loadError}</p>
+        <div className="st-actions">
+          <button className="st-primary" onClick={load}>Retry</button>
+          <button className="st-link" onClick={back}>← All invitations</button>
+        </div>
+      </div>
+    );
+  }
+  if (!inv) return <div className="inv-spinner" role="status" aria-label="Loading" />;
+  const seeAs = (guest) => { setAsGuest(guest); setShowPreview(true); };
+  const props = { inv, account, run, busy, reload, save, wallet, pricing, openWallet, seeAs };
+  return (
+    <div className="st-editor">
+      <div className="st-pane">
+        <div className="st-toolbar">
+          <button className="st-link" onClick={back}>← All invitations</button>
+          <span className={`st-tag st-${inv.status.toLowerCase()}`}>{inv.status.toLowerCase()}</span>
+          <button className="st-primary st-preview-toggle" onClick={() => setShowPreview(!showPreview)}>{showPreview ? "✎ Edit" : "👁 Preview"}</button>
+        </div>
+        <nav className="st-tabs">{TABS.map(([k, l]) => <button key={k} data-tab={k} className={tab === k ? "on" : ""} onClick={() => goTo(k)}>{l}</button>)}</nav>
+        <Err text={error} />
+        {inv.status === "PUBLISHED" && tab !== "publish" && tab !== "guests" && tab !== "rsvps" && <p className="st-muted">This invitation is live. Changes show on your link straight away.</p>}
+        <div className="st-tab-body">
+          {tab === "design" && <DesignTab {...props} templates={templates} onPicked={() => goTo("couple")} />}
+          {tab === "compose" && <ComposeTab {...props} templates={templates} />}
+          {tab === "couple" && <CoupleTab key={inv.id} {...props} />}
+          {tab === "events" && <EventsTab {...props} />}
+          {tab === "photos" && <PhotosTab {...props} />}
+          {tab === "guests" && <GuestsTab {...props} />}
+          {tab === "portraits" && <PortraitsTab {...props} reload={() => { reload(); refreshWallet(); }} />}
+          {tab === "video" && <VideoTab {...props} />}
+          {tab === "music" && <MusicTab {...props} />}
+          {tab === "publish" && <PublishTab {...props} template={template} />}
+          {tab === "rsvps" && <RsvpTab inv={inv} />}
+          {tab === "team" && <TeamTab {...props} />}
+        </div>
+        {next && <button className="st-secondary st-next" onClick={() => goTo(next[0])}>Next: {next[1]} →</button>}
+      </div>
+      <div className={`st-preview${showPreview ? " show" : ""}`}>
+        {asGuest && <p className="st-as-guest">Seeing {asGuest.name}'s card <button className="st-link" onClick={() => setAsGuest(null)}>Back to everyone</button></p>}
+        <div className="st-phone"><InviteView key={asGuest?.name || ""} invite={preview} preview /></div>
+      </div>
+    </div>
+  );
+}
+
+// ---- home -------------------------------------------------------------------------------------
+
+/** A creator sends this link to a client: they browse every design, pick one and sign in; the card is
+ * theirs (they pay and publish) and the creator helps build it, like a review link. */
+function ShareDesigns({ accountId }) {
+  const link = designLinkFor(accountId);
+  const [copied, setCopied] = useState(false);
+  const copy = () => navigator.clipboard?.writeText(link).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); }).catch(() => {});
+  const wa = `https://wa.me/?text=${encodeURIComponent(`Pick the design you like for your wedding invitation: ${link}`)}`;
+  return (
+    <div className="st-card st-share">
+      <h3>Share designs with your client</h3>
+      <p className="st-muted st-small">They pick a design and sign in; the card is theirs and shows up here for you to build. They pay and publish.</p>
+      <div className="st-share-row">
+        <input readOnly value={link} onFocus={(e) => e.target.select()} aria-label="Design link" />
+        <button type="button" className="st-primary" onClick={copy}>{copied ? "Copied ✓" : "Copy link"}</button>
+        <a className="st-secondary" href={wa} target="_blank" rel="noopener noreferrer">WhatsApp</a>
+      </div>
+    </div>
+  );
+}
+
+/** Delete a draft from the list: tap Delete, then confirm in place (no pop-up). */
+function DeleteDraft({ id, onDeleted }) {
+  const client = useClient();
+  const [asking, setAsking] = useState(false);
+  const { busy, run } = useAsync();
+  const stop = (e) => e.stopPropagation();
+  return (
+    <span className="st-del" onClick={stop}>
+      {asking ? (
+        <>
+          <button type="button" className="st-del-yes" disabled={busy} onClick={() => run(async () => { await client.remove(id); onDeleted(); })}>Yes, delete</button>
+          <button type="button" className="st-del-no" onClick={() => setAsking(false)}>Keep</button>
+        </>
+      ) : (
+        <button type="button" className="st-del-ask" onClick={() => setAsking(true)} aria-label="Delete draft">Delete</button>
+      )}
+    </span>
+  );
+}
+
+function NewInvitation({ templates, onCreated, cancel, via }) {
+  const client = useClient();
+  const { busy, error, run } = useAsync();
+  const create = (t, palette) => run(async () => {
+    const inv = await client.create({ templateCode: t.code, palette: palette || Object.keys(t.spec?.palettes || {})[0], languages: ["hi", "en"], via });
+    onCreated(inv.id);
+  });
+  return (
+    <div>
+      <div className="st-toolbar"><button className="st-link" onClick={cancel}>← Back</button></div>
+      <Err text={error} />
+      {busy ? <div className="inv-spinner" aria-label="Opening your card" /> : (
+        <DesignGallery templates={templates} onPick={(code) => create(templates.find((t) => t.code === code))} title="Pick a design"
+          intro="Tap a design to start: you'll fill in your names and functions next. You can switch designs and colours any time, even after publishing." />
+      )}
+    </div>
+  );
+}
+
+/** The studio home and editor. The page (WeddingCardsPage) has already loaded the account, the
+ * cards, the designs and the prices (`data`), and shows its own loading and error states; this
+ * keeps `data` in step through `update`.
+ * - `pendingDesign`: a design a couple picked on dalaillama.in before signing in ({ code, palette,
+ *   via }); it becomes their first card, then `onPendingDone` clears it.
+ * - `onQuoteVideo(card)`: opens the AI wedding video quote with a card's details (creators). */
+export default function StudioApp({ client, data, update, pendingDesign, onPendingDone, onQuoteVideo }) {
+  const { account, invitations: list, templates, pricing } = data;
+  const [view, setView] = useState({ name: "home" });
+  const [wallet, setWallet] = useState(null);
+  const [walletOpen, setWalletOpen] = useState(false);
+  const creator = client.role === StudioRole.CREATOR;
+
+  const refreshWallet = useCallback(() => client.wallet().then(setWallet).catch(() => {}), [client]);
+  const refreshList = useCallback(
+    () => client.list().then((invitations) => update((d) => ({ ...d, invitations }))).catch(() => {}),
+    [client, update],
+  );
+  const setAccount = useCallback((next) => update((d) => ({ ...d, account: next })), [update]);
+  useEffect(() => { refreshWallet(); }, [refreshWallet]);
+
+  // A design picked on dalaillama.in before signing in becomes their first invitation straight after.
+  const pendingStarted = useRef(false);
+  useEffect(() => {
+    if (!pendingDesign || pendingStarted.current) return;
+    pendingStarted.current = true;
+    client.create({ templateCode: pendingDesign.code, palette: pendingDesign.palette || undefined, languages: ["hi", "en"], via: pendingDesign.via || undefined })
+      .then((inv) => { refreshList(); setView({ name: "edit", id: inv.id, fresh: true }); })
+      .catch(() => {})
+      .finally(() => onPendingDone?.());
+  }, [client, pendingDesign, onPendingDone, refreshList]);
+
+  // The card needs no wallet: it shows once there is money in it (AI portraits top up from their tab).
+  // A creator never pays: the couple's card and AI are charged to the couple.
+  const showWallet = wallet && !account.creatorUserId && wallet.balancePaise > 0;
+  return (
+    <StudioClient.Provider value={client}>
+      <QuoteVideo.Provider value={creator ? onQuoteVideo : null}>
+        <div className={`st-app st-embedded st-native${creator ? "" : " st-wedding"}`}>
+          {showWallet && <header className="st-header">
+            <div className="st-actions">
+              <button className="st-wallet" onClick={() => setWalletOpen(true)}>Wallet {rupees(wallet.balancePaise)} · Add money</button>
+            </div>
+          </header>}
+          <main className="st-main">
+            {/* Asked on the home screen only: in the editor it would push the form down on phones. */}
+            {view.name === "home" && !account.phone && !creator && <PhoneAsk account={account} onSaved={setAccount} />}
+            {view.name === "home" && account.creatorUserId && <CreatorRequests onTaken={(id) => { refreshList(); setView({ name: "edit", id }); }} />}
+            {view.name === "home" && (
+              <div>
+                <div className="st-toolbar"><h2>Namaste {account.name?.split(" ")[0] || ""} 🙏</h2><button className="st-primary" onClick={() => setView({ name: "new" })}>+ New invitation</button></div>
+                {account.creatorUserId && <ShareDesigns accountId={account.id} />}
+                {!list.length && <EmptyState creator={creator} onCreate={() => setView({ name: "new" })} />}
+                <ul className="st-inv-list">
+                  {list.map((i) => {
+                    const t = templates.find((x) => x.code === i.templateCode);
+                    const c = paletteOf(t?.spec);
+                    return (
+                      <li key={i.id} onClick={() => setView({ name: "edit", id: i.id })} style={{ background: c.deep, color: c.paper }}>
+                        <Ornament motif={t?.spec?.motif} colour={c.accent} size={48} />
+                        <div><b>{i.brideName || "Bride"} & {i.groomName || "Groom"}</b><br /><small>{[t?.name, i.status.toLowerCase(), i.handle && `/w/${i.handle}`, i.ownerAccountId !== account.id && "you're their creator"].filter(Boolean).join(" · ")}</small></div>
+                        {i.status === "DRAFT" && i.ownerAccountId === account.id && <DeleteDraft id={i.id} onDeleted={refreshList} />}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+            )}
+            {view.name === "new" && <NewInvitation templates={templates} cancel={() => setView({ name: "home" })} onCreated={(id) => { refreshList(); setView({ name: "edit", id, fresh: true }); }} />}
+            {view.name === "edit" && <Editor key={view.id} id={view.id} fresh={view.fresh} account={account} templates={templates} pricing={pricing} wallet={wallet} refreshWallet={refreshWallet} openWallet={() => setWalletOpen(true)} back={() => { refreshList(); setView({ name: "home" }); }} />}
+          </main>
+          {walletOpen && wallet && <WalletPanel wallet={wallet} onClose={() => setWalletOpen(false)} onChanged={refreshWallet} />}
+        </div>
+      </QuoteVideo.Provider>
+    </StudioClient.Provider>
+  );
+}

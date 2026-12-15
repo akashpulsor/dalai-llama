@@ -41,3 +41,15 @@ test("a creator with a workspace keeps the full creator app, even after followin
   assert.equal(isWeddingMode(), false);
   assert.equal(afterLoginPath(), "/#ideas");
 });
+
+test("a design picked on dalaillama.in before signing in waits for the Invitations page; junk is ignored", async () => {
+  const { pendingDesign, clearPendingDesign } = await import("./appMode.js");
+  rememberEntry(false, /** @type {any} */ ({ pathname: "/wedding-cards", search: "?from=wedding&design=royal-jharokha&palette=ruby&via=0c6f1b4e-2d7a-4f53-9a51-3c1d9a7e2b10" }));
+  assert.deepEqual(pendingDesign(), { code: "royal-jharokha", palette: "ruby", via: "0c6f1b4e-2d7a-4f53-9a51-3c1d9a7e2b10" });
+  clearPendingDesign();
+  assert.equal(pendingDesign(), null);
+  rememberEntry(false, /** @type {any} */ ({ pathname: "/wedding-cards", search: "?design=<script>&via=not-a-uuid" }));
+  assert.equal(pendingDesign(), null);
+  rememberEntry(false, /** @type {any} */ ({ pathname: "/wedding-cards", search: "?design=lotus&via=not-a-uuid" }));
+  assert.deepEqual(pendingDesign(), { code: "lotus", palette: null, via: null });
+});

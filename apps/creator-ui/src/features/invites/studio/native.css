@@ -1,0 +1,30 @@
+/* The studio inside the creator app (.st-native), not in a frame of its own: its sticky and fixed
+   layers have to sit with the app's fixed bars (MobileTopBar: 3.5rem, z-40, hidden from lg up; the
+   bottom nav: z-50, below lg). invites.css itself is the landing site's file, unchanged. */
+.st-native.st-app { min-height: auto; border-radius: 16px; overflow: clip; }
+.st-native .st-phone { position: relative; }
+
+.st-empty { margin: 12px 0 18px; padding: 22px; border: 1px dashed #e6d6de; border-radius: 16px; background: #fff; text-align: center; }
+.st-empty h3 { margin: 0 0 6px; }
+.st-empty p { margin: 0 auto 14px; max-width: 520px; }
+
+@media (max-width: 1023px) {
+  /* The steps row sticks under the app's top bar, not under the window's edge. */
+  .st-native .st-tabs { top: 3.5rem; }
+  .st-native.st-app { border-radius: 0; }
+}
+@media (max-width: 960px) {
+  /* Full-screen preview: between the app's top bar and its bottom nav, above the page. */
+  .st-native .st-preview.show { inset: 3.5rem 0 4.5rem; z-index: 45; }
+  /* The floating Preview / Edit button clears the bottom nav and stays above the preview. */
+  .st-native .st-preview-toggle { bottom: calc(5.5rem + env(safe-area-inset-bottom)); z-index: 46; }
+  .st-native .st-next { margin-bottom: 96px; }
+}
+
+/* Wedding mode (a couple): the top bar shows at every width and there is no bottom nav. */
+.st-native.st-wedding .st-tabs { top: 3.5rem; }
+@media (max-width: 960px) {
+  .st-native.st-wedding .st-preview.show { bottom: 0; }
+  .st-native.st-wedding .st-preview-toggle { bottom: calc(16px + env(safe-area-inset-bottom)); }
+  .st-native.st-wedding .st-next { margin-bottom: 76px; }
+}
