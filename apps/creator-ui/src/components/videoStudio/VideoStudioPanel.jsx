@@ -72,6 +72,10 @@ export default function VideoStudioPanel({ shot, projectId, previousShot, genera
   React.useEffect(() => {
     setExtracting(plan?.continuationFrame?.status === "EXTRACTING");
   }, [plan?.continuationFrame?.status]);
+  // Whether a shorter clip slowed back is actually cheaper for this model -- a share, never a rate.
+  // Above the loading/error returns below: a hook after them ran only once the plan arrived, so
+  // opening a shot crashed the page (React error 310, "rendered more hooks than the last render").
+  const { data: breakEven } = useGetSlowDownBreakEvenQuery(plan?.modelId, { skip: !plan?.modelId });
 
   const [analyze, analyzeState] = useAnalyzeShotGenerationPlanMutation();
   const [selectSettings, settingsState] = useSelectShotGenerationSettingsMutation();
@@ -169,8 +173,6 @@ export default function VideoStudioPanel({ shot, projectId, previousShot, genera
   // The analysis's shorter length, offered as an option -- a cost saving the creator opts into.
   const saver = assessment?.shorterGenerationSuitable && assessment.recommendedDurationSeconds < (planned ?? 0)
     ? assessment.recommendedDurationSeconds : null;
-  // Whether a shorter clip slowed back is actually cheaper for this model -- a share, never a rate.
-  const { data: breakEven } = useGetSlowDownBreakEvenQuery(plan.modelId, { skip: !plan.modelId });
   const slowing = slowDownSaving(planned, breakEven?.ratio, caps.supportedDurationsSeconds);
   const blockers = [
     ...generateBlockers(plan, editorText),
