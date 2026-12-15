@@ -207,8 +207,10 @@ export default function ProjectRequirementPage() {
   // Persisted on the backend now (source=GENERATED / EDITED) -- this is what survives a page
   // refresh instead of the generate mutation's response living only in component state.
   // refetchIdeas is triggered by the async-job polling loop below once a job hits SUCCEEDED.
+  // Not gated on funding: ideas made on the creator's wallet balance (brief still unfunded) must
+  // show too, and refetchIdeas below must never hit a skipped query (RTK error 38 crashed the page).
   const { data: ideaOptions, refetch: refetchIdeas } = useListProjectRequirementIdeasQuery(requirementId, {
-    skip: !requirementId || !isFunded,
+    skip: !requirementId,
   });
 
   // Product + reference material, saved at creation time (see HomePage's "Add product &
@@ -580,7 +582,7 @@ export default function ProjectRequirementPage() {
           </div>
         )}
 
-        {(requirement.funded || canGenerateOnWallet) && !lockedResult && (
+        {(requirement.funded || canGenerateOnWallet || ideaOptions?.length > 0) && !lockedResult && (
           <div className="border-t border-white/10 pt-5">
             {!requirement.funded && canGenerateOnWallet && (
               <p className="mb-3 rounded-md border border-purple-400/25 bg-purple-500/5 px-3 py-2 text-[11px] font-medium text-purple-200">
