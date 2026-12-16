@@ -1,0 +1,136 @@
+// @ts-nocheck
+import React from "react";
+import { Captions, Blend } from "lucide-react";
+
+/**
+ * How the film is finished when the shots are joined: what happens at each join, and the
+ * Instagram-style captions burned into it.
+ *
+ * <p>Controlled: the parent holds the value and sends it with the combine request. It starts from
+ * whatever the last film was made with, so combining again keeps the same look.
+ */
+
+export const TRANSITIONS = [
+  { value: "CROSSFADE", label: "Crossfade" },
+  { value: "DIP_TO_BLACK", label: "Dip to black" },
+  { value: "DIP_TO_WHITE", label: "Dip to white" },
+  { value: "CUT", label: "Straight cut" },
+];
+
+/** The finish a new film starts from: soft joins, no captions -- or the last film's choices. */
+export function initialFinish(film, shotCount) {
+  const lines = Array.from({ length: shotCount }, (_, index) => {
+    const saved = film?.captions?.find((line) => line.shotNumber === index + 1);
+    return saved?.text || "";
+  });
+  return {
+    // Films from before finishing existed report CUT, so a cut is not carried forward -- soft
+    // joins are the better start for generated shots.
+    transition: film?.transition && film.transition !== "CUT" ? film.transition : "CROSSFADE",
+    transitionSeconds: Number(film?.transitionSeconds) || 0.4,
+    captionsOn: film?.captionStyle === "REEL",
+    lines,
+  };
+}
+
+/** The request body the film endpoint takes. */
+export function finishRequest(finish) {
+  const captions = finish.captionsOn
+    ? finish.lines
+      .map((text, index) => ({ text: text.trim(), shotNumber: index + 1 }))
+      .filter((line) => line.text)
+    : [];
+  return {
+    transition: finish.transition,
+    transitionSeconds: finish.transitionSeconds,
+    captionStyle: captions.length ? "REEL" : "NONE",
+    captions,
+  };
+}
+
+export default function FilmFinishOptions({ value, onChange, disabled }) {
+  const set = (patch) => onChange({ ...value, ...patch });
+  const blends = value.transition !== "CUT";
+
+  return (
+    <div className="mt-3 grid gap-3 rounded-md border border-white/10 bg-black/20 p-3 sm:grid-cols-2">
+      <div>
+        <p className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wide text-slate-400">
+          <Blend size={12} /> Between shots
+        </p>
+        <div className="mt-1.5 flex flex-wrap gap-1.5">
+          {TRANSITIONS.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              disabled={disabled}
+              onClick={() => set({ transition: option.value })}
+              className={`rounded-md border px-2.5 py-1 text-[11px] font-bold ${
+                value.transition === option.value
+                  ? "border-purple-400/50 bg-purple-500/20 text-purple-100"
+                  : "border-white/10 text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+        {blends && (
+          <label className="mt-2 flex items-center gap-2 text-[11px] font-semibold text-slate-400">
+            Length
+            <input
+              type="range"
+              min="0.2"
+              max="1"
+              step="0.1"
+              disabled={disabled}
+              value={value.transitionSeconds}
+              onChange={(event) => set({ transitionSeconds: Number(event.target.value) })}
+              className="flex-1"
+            />
+            <span className="w-9 text-right text-slate-300">{value.transitionSeconds.toFixed(1)}s</span>
+          </label>
+        )}
+        <p className="mt-1.5 text-[10px] leading-relaxed text-slate-500">
+          A straight cut can feel abrupt between generated shots; a short crossfade smooths it.
+        </p>
+      </div>
+
+      <div>
+        <label className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wide text-slate-400">
+          <input
+            type="checkbox"
+            disabled={disabled}
+            checked={value.captionsOn}
+            onChange={(event) => set({ captionsOn: event.target.checked })}
+          />
+          <Captions size={12} /> Instagram-style captions
+        </label>
+        {value.captionsOn && (
+          <div className="mt-1.5 space-y-1.5">
+            {value.lines.map((text, index) => (
+              <input
+                // eslint-disable-next-line react/no-array-index-key
+                key={index}
+                type="text"
+                maxLength={120}
+                disabled={disabled}
+                value={text}
+                placeholder={`Shot ${index + 1} — leave empty for no caption`}
+                onChange={(event) => {
+                  const lines = [...value.lines];
+                  lines[index] = event.target.value;
+                  set({ lines });
+                }}
+                className="w-full rounded-md border border-white/10 bg-black/30 px-2 py-1 text-[11px] text-slate-200 placeholder:text-slate-600"
+              />
+            ))}
+            <p className="text-[10px] leading-relaxed text-slate-500">
+              Bold capitals, up to three words at a time, the word being said lit up in yellow.
+            </p>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -4088,12 +4088,15 @@ export const creatorApi = apiSlice.injectEndpoints({
       providesTags: (_r, _e, projectId) => [{ type: "CreatorHomeProjects", id: `film-${projectId}` }],
     }),
 
+    // finish: { transition, transitionSeconds, captionStyle, captions } -- optional; without it the
+    // shots are joined with straight cuts and no captions.
     assembleFilm: builder.mutation({
-      query: (projectId) => ({
+      query: ({ projectId, finish }) => ({
         url: platformUrl(`/post-production/projects/${projectId}/film`),
         method: "POST",
+        body: finish,
       }),
-      invalidatesTags: (_r, _e, projectId) => [{ type: "CreatorHomeProjects", id: `film-${projectId}` }],
+      invalidatesTags: (_r, _e, { projectId }) => [{ type: "CreatorHomeProjects", id: `film-${projectId}` }],
     }),
 
     getLatestFilm: builder.query({

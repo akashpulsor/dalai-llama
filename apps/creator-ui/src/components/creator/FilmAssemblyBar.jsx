@@ -7,6 +7,7 @@ import ShotCanvasPlayer from "./ShotCanvasPlayer.jsx";
 import { Link } from "react-router-dom";
 import { useGetMyShowcaseQuery } from "../../api/showcaseEndpoints.js";
 import PublishToProfileDialog from "../showcase/PublishToProfileDialog.jsx";
+import FilmFinishOptions, { finishRequest, initialFinish } from "./FilmFinishOptions.jsx";
 import {
   useAssembleFilmMutation,
   useGetFilmReadinessQuery,
@@ -41,7 +42,7 @@ export default function FilmAssemblyBar({ projectId, aspectRatio }) {
   const onProfile = profileItems.some((item) => item.sourceProjectId === projectId && item.status === "LIVE");
   const dispatch = useDispatch();
   const { data: readiness } = useGetFilmReadinessQuery(projectId, { skip: !projectId });
-  const { data: film, refetch: refetchFilm } = useGetLatestFilmQuery(projectId, { skip: !projectId });
+  const { data: film, isLoading: filmLoading, refetch: refetchFilm } = useGetLatestFilmQuery(projectId, { skip: !projectId });
   const { data: currentClips = [] } = useListProjectClipsQuery(projectId, { skip: !projectId });
   const [assemble] = useAssembleFilmMutation();
   const [upscaleFilm] = useUpscaleFilmMutation();
@@ -68,6 +69,13 @@ export default function FilmAssemblyBar({ projectId, aspectRatio }) {
   const [publish, publishState] = usePublishFilmMutation();
   const [uploadEdit, uploadState] = useUploadFilmEditMutation();
   const [joining, setJoining] = React.useState(false);
+  // How the next film is finished. Taken from the last film once both it and the shot count have
+  // loaded, then left to the creator.
+  const [finish, setFinish] = React.useState(null);
+  const shotCount = readiness?.totalShots || 0;
+  React.useEffect(() => {
+    if (finish === null && shotCount > 0 && !filmLoading) setFinish(initialFinish(film, shotCount));
+  }, [finish, shotCount, film, filmLoading]);
   const fileRef = React.useRef(null);
 
   /** The film, saved so it can be cut elsewhere. Fetched and handed over as a blob because the
@@ -128,7 +136,7 @@ export default function FilmAssemblyBar({ projectId, aspectRatio }) {
     if (!ready || joining) return;
     setJoining(true);
     try {
-      await assemble(projectId).unwrap();
+      await assemble({ projectId, finish: finish ? finishRequest(finish) : undefined }).unwrap();
       dispatch(showFlash({ message: "Joining the shots into one film…", type: "info" }));
       for (let attempt = 0; attempt < POLL_MAX_ATTEMPTS; attempt += 1) {
         // eslint-disable-next-line no-await-in-loop
@@ -220,6 +228,8 @@ export default function FilmAssemblyBar({ projectId, aspectRatio }) {
         Every shot's chosen version, joined in order at the project's aspect ratio.
         {readiness ? ` ${readiness.readyShots} of ${readiness.totalShots} shots have video.` : ""}
       </p>
+
+      {finish && <FilmFinishOptions value={finish} onChange={setFinish} disabled={joining} />}
 
       <div className="mt-2.5 flex flex-wrap gap-2">
         <button
