@@ -3562,6 +3562,25 @@ export const creatorApi = apiSlice.injectEndpoints({
       }),
       invalidatesTags: (_result, _error, { projectId }) => [{ type: "CreatorHomeProjects", id: `scene-looks-${projectId}` }],
     }),
+    // A creator's outfit photo for one person in one scene: that scene's production frames are drawn
+    // wearing exactly it, and the video starts from those frames.
+    uploadSceneOutfitPhoto: builder.mutation({
+      query: ({ projectId, sceneId, characterId, file }) => {
+        const formData = new FormData();
+        formData.append("sceneId", sceneId);
+        formData.append("characterId", characterId);
+        formData.append("file", file);
+        return { url: platformUrl(`/projects/${projectId}/scene-looks/outfit-photo`), method: "POST", body: formData };
+      },
+      invalidatesTags: (_result, _error, { projectId }) => [{ type: "CreatorHomeProjects", id: `scene-looks-${projectId}` }],
+    }),
+    deleteSceneOutfitPhoto: builder.mutation({
+      query: ({ projectId, sceneId, characterId }) => ({
+        url: platformUrl(`/projects/${projectId}/scene-looks/outfit-photo?sceneId=${sceneId}&characterId=${characterId}`),
+        method: "DELETE",
+      }),
+      invalidatesTags: (_result, _error, { projectId }) => [{ type: "CreatorHomeProjects", id: `scene-looks-${projectId}` }],
+    }),
 
     // pre-production-service LightingPlanController/CameraPlanController -- structured plans that
     // feed the LIGHTING/CAMERA_PLAN shot image prompts.
@@ -5244,6 +5263,8 @@ export const {
   useGetContinuityBibleQuery,
   useGetSceneLooksQuery,
   useSetSceneLookMutation,
+  useUploadSceneOutfitPhotoMutation,
+  useDeleteSceneOutfitPhotoMutation,
   useGenerateLightingPlanMutation,
   useGetLightingPlanQuery,
   useGenerateCameraPlanMutation,

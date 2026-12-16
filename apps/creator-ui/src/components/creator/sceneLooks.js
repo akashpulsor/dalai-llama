@@ -13,7 +13,8 @@ export function groupSceneLooks(rows) {
       });
     }
     const scene = scenes.get(row.sceneId);
-    const entry = { characterId: row.characterId || null, name: row.characterName || null, value: row.value || "", source: row.source || null };
+    const entry = { characterId: row.characterId || null, name: row.characterName || null, value: row.value || "", source: row.source || null,
+      outfitPhotoUrl: row.outfitPhotoUrl || null };
     if (entry.characterId) scene.people.push(entry);
     else scene.details = entry;
   }
