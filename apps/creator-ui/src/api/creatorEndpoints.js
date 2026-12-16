@@ -3548,6 +3548,21 @@ export const creatorApi = apiSlice.injectEndpoints({
       providesTags: (_result, _error, projectId) => [{ type: "CreatorHomeProjects", id: `continuity-bible-${projectId}` }],
     }),
 
+    // pre-production-service SceneLookController -- how each scene must look: every person's outfit
+    // and the details the moment needs. Reading it plans the film once (one cheap text call) if the
+    // story or scenes changed; a creator's entry wins over the plan, blank hands it back.
+    getSceneLooks: builder.query({
+      query: (projectId) => ({ url: platformUrl(`/projects/${projectId}/scene-looks`) }),
+      providesTags: (_result, _error, projectId) => [{ type: "CreatorHomeProjects", id: `scene-looks-${projectId}` }],
+    }),
+    setSceneLook: builder.mutation({
+      query: ({ projectId, sceneId, characterId, value }) => ({
+        url: platformUrl(`/projects/${projectId}/scene-looks`), method: "PUT",
+        body: { sceneId, characterId: characterId || null, value },
+      }),
+      invalidatesTags: (_result, _error, { projectId }) => [{ type: "CreatorHomeProjects", id: `scene-looks-${projectId}` }],
+    }),
+
     // pre-production-service LightingPlanController/CameraPlanController -- structured plans that
     // feed the LIGHTING/CAMERA_PLAN shot image prompts.
     generateLightingPlan: builder.mutation({
@@ -5227,6 +5242,8 @@ export const {
   useUpdateMotionGraphicPlanMutation,
   useEnhanceMotionGraphicPlanMutation,
   useGetContinuityBibleQuery,
+  useGetSceneLooksQuery,
+  useSetSceneLookMutation,
   useGenerateLightingPlanMutation,
   useGetLightingPlanQuery,
   useGenerateCameraPlanMutation,

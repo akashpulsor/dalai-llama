@@ -30,6 +30,7 @@ import CreativeDirectionSection from "../components/creator/CreativeDirectionSec
 import VideoGenerationSection from "../components/creator/VideoGenerationSection.jsx";
 import MusicPlanPanel from "../components/creator/MusicPlanPanel.jsx";
 import ContinuityBiblePanel from "../components/creator/ContinuityBiblePanel.jsx";
+import SceneLookPanel from "../components/creator/SceneLookPanel.jsx";
 import ClientReviewPanel from "../components/creator/ClientReviewPanel.jsx";
 
 const IDEA_FIELDS = [
@@ -616,6 +617,7 @@ export default function ProjectPage() {
       {activeTab === "shots" && hasScript && (
         <>
           <ShotsSection projectId={projectId} />
+          <SceneLookPanel projectId={projectId} />
           {/* Score sits under the shot list because that is when it can be planned: the music
               is fitted to the fixed shot timeline, so it needs the shots to exist first. */}
           <MusicPlanPanel projectId={projectId} shotsReady />
