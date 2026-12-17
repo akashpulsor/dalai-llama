@@ -1,7 +1,7 @@
 // @ts-nocheck
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
-import { Crown } from "lucide-react";
+import { Crown, Film, Scissors } from "lucide-react";
 import { PatchEditorProvider, usePatchEditor } from "../features/patchEditor/state/PatchEditorProvider.jsx";
 import Toolbar from "../features/patchEditor/components/Toolbar.jsx";
 import Timeline from "../features/patchEditor/components/Timeline.jsx";
@@ -17,6 +17,7 @@ import PatchList from "../features/patchEditor/components/PatchList.jsx";
 import UploadDropzone from "../features/patchEditor/components/UploadDropzone.jsx";
 import ProjectPickerPanel from "../features/patchEditor/components/ProjectPickerPanel.jsx";
 import { clamp } from "../features/patchEditor/utils/time.js";
+import FilmEditor from "../features/filmEditor/FilmEditor.jsx";
 import useCreatorVideoEntitlements from "../hooks/useCreatorVideoEntitlements.js";
 
 const FRAME_STEP = 1 / 30;
@@ -25,6 +26,13 @@ function PatchEditorWorkspace() {
   const { state, actions } = usePatchEditor();
   const location = useLocation();
   const hasVideo = state.status === "ready" && state.sourceFile;
+  // Finishing a project's combined film, or repairing a section of one video. A video handed over
+  // (assetUrl) opens repair; everything else -- the sidebar, "Edit in AI editor" -- opens the film.
+  const [mode, setMode] = useState(location.state?.assetUrl ? "repair" : "film");
+  const repairShot = (url, name) => {
+    setMode("repair");
+    actions.loadSourceFromUrl(url, name);
+  };
   const { entitlements } = useCreatorVideoEntitlements();
 
   useEffect(() => {
@@ -35,7 +43,7 @@ function PatchEditorWorkspace() {
   }, [location.state, state.status]);
 
   useEffect(() => {
-    if (!hasVideo) return undefined;
+    if (!hasVideo || mode !== "repair") return undefined;
 
     const handleKeyDown = (event) => {
       const target = event.target;
@@ -63,17 +71,30 @@ function PatchEditorWorkspace() {
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [hasVideo, state.playback, state.selection, state.duration, actions]);
+  }, [hasVideo, mode, state.playback, state.selection, state.duration, actions]);
 
   return (
     <div className="mx-auto max-w-[1440px] px-4 py-5 sm:px-6 lg:px-8">
       <section className="creator-section space-y-4" id="editor">
         <div>
           <p className="text-xs font-black uppercase tracking-normal text-purple-200">AI Editor</p>
-          <h1 className="mt-1 text-xl font-black text-white sm:text-2xl">Repair a section of an AI-generated video</h1>
+          <h1 className="mt-1 text-xl font-black text-white sm:text-2xl">
+            {mode === "film" ? "Finish your film" : "Repair a section of an AI-generated video"}
+          </h1>
           <p className="mt-1 max-w-2xl text-sm font-semibold text-slate-400">
-            Cut the broken section, fix it in Kling / Seedance / Veo / your tool of choice, then bring it back in and patch it into place.
+            {mode === "film"
+              ? "Watch the combined film with its cut points, caption any cut, choose the transition and caption movement, fix or replace a shot, then recombine."
+              : "Cut the broken section, fix it in Kling / Seedance / Veo / your tool of choice, then bring it back in and patch it into place."}
           </p>
+        </div>
+        <div className="flex gap-1.5" role="tablist" aria-label="Editor mode">
+          {[["film", "Finish a film", Film], ["repair", "Repair a section", Scissors]].map(([value, label, Icon]) => (
+            <button key={value} type="button" role="tab" aria-selected={mode === value} onClick={() => setMode(value)}
+                    className={`flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-xs font-black ${
+                      mode === value ? "border-purple-400/50 bg-purple-500/20 text-purple-100" : "border-white/10 text-slate-400 hover:text-slate-200"}`}>
+              <Icon size={13} /> {label}
+            </button>
+          ))}
         </div>
 
         {/* The editor itself stays visible and usable up to the point of spending. Blocking the
@@ -96,6 +117,9 @@ function PatchEditorWorkspace() {
             </Link>
           </div>
         )}
+        {mode === "film" ? (
+          <FilmEditor initialProjectId={location.state?.filmProjectId} onRepair={repairShot} />
+        ) : (
         <>
           {!hasVideo ? (
             <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_24rem]">
@@ -134,6 +158,7 @@ function PatchEditorWorkspace() {
             </section>
           )}
         </>
+        )}
       </section>
     </div>
   );

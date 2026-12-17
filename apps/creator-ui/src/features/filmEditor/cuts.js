@@ -1,0 +1,39 @@
+// The film's cut points, as the AI editor shows them. Pure, so it is tested with node --test.
+
+/** A film's cuts in order, each with its shot's current clip, or [] for a film joined before cut
+ * points were kept (or an uploaded one). {@code clips} are the project's current shot clips. */
+export function cutsOf(film, clips = []) {
+  const cuts = film?.cuts || [];
+  const clipFor = new Map(clips.filter((clip) => clip?.shotId).map((clip) => [clip.shotId, clip]));
+  return cuts.map((cut, index) => ({
+    ...cut,
+    index,
+    shotNumber: cut.shotNumber ?? index + 1,
+    clip: clipFor.get(cut.shotId) || null,
+  }));
+}
+
+/** The cut on screen at {@code seconds}: the last one started by then (a blend belongs to the shot
+ * coming in). */
+export function cutAt(cuts, seconds) {
+  let current = null;
+  for (const cut of cuts) {
+    if (cut.startSeconds <= seconds + 1e-3) current = cut;
+  }
+  return current;
+}
+
+/** Shots whose clip changed since the film was joined: the film still shows the old take. */
+export function changedSinceJoin(film, clips = []) {
+  const builtFrom = new Set(film?.sourceVersionIds || []);
+  if (!builtFrom.size) return [];
+  return clips.filter((clip) => clip?.versionId && !builtFrom.has(clip.versionId));
+}
+
+/** 0:02.6 -- minutes, seconds and tenths, how an editor reads a cut. */
+export function clock(seconds) {
+  const tenths = Math.round(Math.max(0, seconds) * 10);
+  const minutes = Math.floor(tenths / 600);
+  const rest = (tenths % 600) / 10;
+  return `${minutes}:${rest.toFixed(1).padStart(4, "0")}`;
+}

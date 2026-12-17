@@ -245,3 +245,25 @@ select optgroup {
   background-color: #0b101c;
   color: #e2e8f0;
 }
+
+/* Caption movement previews (CaptionLookPicker): the sample enters as the burned-in captions will,
+   then holds, and repeats -- the same entrances as post-production's CaptionEntry. */
+.caption-motion { display: inline-block; animation-duration: 2.2s; animation-iteration-count: infinite; animation-timing-function: ease-out; }
+.caption-motion-fade { animation-name: caption-fade; }
+.caption-motion-pop { animation-name: caption-pop; }
+.caption-motion-slide_up { animation-name: caption-slide-up; }
+.caption-motion-slide_left { animation-name: caption-slide-left; }
+.caption-motion-drop { animation-name: caption-drop; }
+.caption-motion-zoom_in { animation-name: caption-zoom; }
+.caption-motion-bounce { animation-name: caption-bounce; }
+.caption-motion-shake { animation-name: caption-shake; }
+.caption-motion-look { animation-name: caption-fade; }
+@keyframes caption-fade { 0% { opacity: 0; } 12% { opacity: 1; } }
+@keyframes caption-pop { 0% { transform: scale(.6); } 6% { transform: scale(1.12); } 10% { transform: scale(1); } }
+@keyframes caption-slide-up { 0% { transform: translateY(14px); opacity: 0; } 10% { transform: none; opacity: 1; } }
+@keyframes caption-slide-left { 0% { transform: translateX(40%); opacity: 0; } 10% { transform: none; opacity: 1; } }
+@keyframes caption-drop { 0% { transform: translateY(-24px); opacity: 0; } 11% { transform: none; opacity: 1; } }
+@keyframes caption-zoom { 0% { transform: scale(1.6); opacity: 0; } 10% { transform: none; opacity: 1; } }
+@keyframes caption-bounce { 0% { transform: translateY(12px) scaleY(.8); } 6% { transform: translateY(-4px) scaleY(1.08); } 11% { transform: none; } }
+@keyframes caption-shake { 0% { transform: rotate(-5deg); } 3% { transform: rotate(4deg); } 6% { transform: rotate(-3deg); } 9% { transform: rotate(1deg); } 12% { transform: none; } }
+@media (prefers-reduced-motion: reduce) { .caption-motion { animation: none; } }

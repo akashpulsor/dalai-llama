@@ -9,6 +9,22 @@ export const CAPTION_STYLES = [
   { value: "CLASSIC", label: "Subtitle", hint: "Small, plain film subtitles at the foot of the frame" },
   { value: "ELEGANT", label: "Elegant", hint: "Soft gold calligraphy that fades in — for weddings and invites" },
   { value: "TYPEWRITER", label: "Typewriter", hint: "Words appear one after another, as if typed" },
+  { value: "NEON", label: "Neon", hint: "White capitals in a glowing pink outline, four words at a time" },
+  { value: "HIGHLIGHT", label: "Highlight", hint: "Bold words, the spoken one on a violet marker" },
+];
+
+/** How each run of caption words enters -- post-production's CaptionMotion. LOOK keeps the look's own. */
+export const CAPTION_MOTIONS = [
+  { value: "LOOK", label: "Look's own" },
+  { value: "NONE", label: "None" },
+  { value: "FADE", label: "Fade" },
+  { value: "POP", label: "Pop" },
+  { value: "SLIDE_UP", label: "Slide up" },
+  { value: "SLIDE_LEFT", label: "Slide in" },
+  { value: "DROP", label: "Drop" },
+  { value: "ZOOM_IN", label: "Zoom in" },
+  { value: "BOUNCE", label: "Bounce" },
+  { value: "SHAKE", label: "Shake" },
 ];
 
 /** {@code script}: handwriting, never set in capitals. {@code devanagari}: can write Hindi. */
@@ -30,6 +46,7 @@ export const CAPTION_FONTS = [
 /** The face each look uses when none is chosen -- CaptionLook.defaultFont() on the server. */
 export const LOOK_DEFAULT_FONT = {
   REEL: "POPPINS", KARAOKE: "POPPINS", BOXED: "POPPINS", CLASSIC: "HIND", ELEGANT: "GREAT_VIBES", TYPEWRITER: "BEBAS_NEUE",
+  NEON: "BEBAS_NEUE", HIGHLIGHT: "POPPINS",
 };
 
 /** How a typed line is delivered; the server reads these words, so any is fine to send. */

@@ -7,12 +7,10 @@ import ShotCanvasPlayer from "./ShotCanvasPlayer.jsx";
 import { Link, useNavigate } from "react-router-dom";
 import { useGetMyShowcaseQuery } from "../../api/showcaseEndpoints.js";
 import PublishToProfileDialog from "../showcase/PublishToProfileDialog.jsx";
-import FilmFinishOptions, { finishRequest, initialFinish } from "./FilmFinishOptions.jsx";
+import FilmFinishOptions from "./FilmFinishOptions.jsx";
+import useFilmCombine, { waitForFilm } from "./useFilmCombine.js";
 import {
-  useAssembleFilmMutation,
-  useGetFilmReadinessQuery,
   useGetGenerationSavingsQuery,
-  useGetLatestFilmQuery,
   useUpscaleFilmMutation,
   useListProjectClipsQuery,
   usePublishFilmMutation,
@@ -31,9 +29,6 @@ import {
  * nobody has chosen to show cannot be reached by someone holding the review link.
  */
 
-const POLL_INTERVAL_MS = 4000;
-const POLL_MAX_ATTEMPTS = 225; // ~15 minutes, an ffmpeg join of a long project
-
 export default function FilmAssemblyBar({ projectId, aspectRatio }) {
   // Publishing puts the film on the creator's profile (thumbnail chosen first); sharing it to
   // YouTube happens from there.
@@ -41,10 +36,8 @@ export default function FilmAssemblyBar({ projectId, aspectRatio }) {
   const { data: profileItems = [] } = useGetMyShowcaseQuery();
   const onProfile = profileItems.some((item) => item.sourceProjectId === projectId && item.status === "LIVE");
   const dispatch = useDispatch();
-  const { data: readiness } = useGetFilmReadinessQuery(projectId, { skip: !projectId });
-  const { data: film, isLoading: filmLoading, refetch: refetchFilm } = useGetLatestFilmQuery(projectId, { skip: !projectId });
+  const { readiness, ready, disabledReason, film, refetchFilm, finish, setFinish, joining, combine: handleAssemble } = useFilmCombine(projectId);
   const { data: currentClips = [] } = useListProjectClipsQuery(projectId, { skip: !projectId });
-  const [assemble] = useAssembleFilmMutation();
   const [upscaleFilm] = useUpscaleFilmMutation();
   const [upscaling, setUpscaling] = React.useState(false);
 
@@ -68,14 +61,6 @@ export default function FilmAssemblyBar({ projectId, aspectRatio }) {
   }, [film?.sourceVersionIds, currentClips]);
   const [publish, publishState] = usePublishFilmMutation();
   const [uploadEdit, uploadState] = useUploadFilmEditMutation();
-  const [joining, setJoining] = React.useState(false);
-  // How the next film is finished. Taken from the last film once both it and the shot count have
-  // loaded, then left to the creator.
-  const [finish, setFinish] = React.useState(null);
-  const shotCount = readiness?.totalShots || 0;
-  React.useEffect(() => {
-    if (finish === null && shotCount > 0 && !filmLoading) setFinish(initialFinish(film, shotCount));
-  }, [finish, shotCount, film, filmLoading]);
   const fileRef = React.useRef(null);
   const navigate = useNavigate();
 
@@ -118,58 +103,6 @@ export default function FilmAssemblyBar({ projectId, aspectRatio }) {
     if (fileRef.current) fileRef.current.value = "";
   };
 
-  const ready = readiness?.ready === true;
-  const missing = readiness?.missingShotRefs || [];
-  // Shots the client films need their footage uploaded, not generating -- said separately so the
-  // creator knows which ones are waiting on someone else.
-  const awaitingClient = readiness?.awaitingClientFootageShotRefs || [];
-  const toGenerate = missing.filter((ref) => !awaitingClient.includes(ref));
-  const disabledReason = ready
-    ? null
-    : missing.length
-      ? [
-          toGenerate.length ? `Please generate: ${toGenerate.join(", ")}` : null,
-          awaitingClient.length ? `Waiting for client footage: ${awaitingClient.join(", ")}` : null,
-        ].filter(Boolean).join(" · ")
-      : "Please generate all shots";
-
-  const handleAssemble = async () => {
-    if (!ready || joining) return;
-    setJoining(true);
-    try {
-      await assemble({ projectId, finish: finish ? finishRequest(finish) : undefined }).unwrap();
-      dispatch(showFlash({ message: "Joining the shots into one film…", type: "info" }));
-      for (let attempt = 0; attempt < POLL_MAX_ATTEMPTS; attempt += 1) {
-        // eslint-disable-next-line no-await-in-loop
-        await new Promise((resolve) => { setTimeout(resolve, POLL_INTERVAL_MS); });
-        // eslint-disable-next-line no-await-in-loop
-        const latest = await refetchFilm().unwrap();
-        if (latest?.status === "COMPLETED") {
-          dispatch(showFlash({ message: "The film is ready.", type: "success" }));
-          return;
-        }
-        if (latest?.status === "FAILED") {
-          dispatch(showFlash({
-            message: latest.lastError || "Joining the shots failed.",
-            type: "error",
-          }));
-          return;
-        }
-      }
-      dispatch(showFlash({
-        message: "Still joining — it will appear here when it finishes.",
-        type: "info",
-      }));
-    } catch (error) {
-      dispatch(showFlash({
-        message: error?.data?.message || error?.data?.error || "Could not join the shots",
-        type: "error",
-      }));
-    } finally {
-      setJoining(false);
-    }
-  };
-
   // A film generated small (480x854 is typical) can be upscaled to Full HD once the edit is settled.
   const upscaled = !!film?.upscaledFromRenderId;
   const canUpscale = film?.status === "COMPLETED" && !upscaled && film?.width > 0 && film?.height > 0
@@ -181,21 +114,14 @@ export default function FilmAssemblyBar({ projectId, aspectRatio }) {
     try {
       await upscaleFilm({ projectId, renderId: film.renderId }).unwrap();
       dispatch(showFlash({ message: "Upscaling the film to Full HD with Topaz — a few minutes.", type: "info" }));
-      for (let attempt = 0; attempt < POLL_MAX_ATTEMPTS; attempt += 1) {
-        // eslint-disable-next-line no-await-in-loop
-        await new Promise((resolve) => { setTimeout(resolve, POLL_INTERVAL_MS); });
-        // eslint-disable-next-line no-await-in-loop
-        const latest = await refetchFilm().unwrap();
-        if (latest?.status === "COMPLETED") {
-          dispatch(showFlash({ message: "The Full HD film is ready. Publish it when you want the client to see it.", type: "success" }));
-          return;
-        }
-        if (latest?.status === "FAILED") {
-          dispatch(showFlash({ message: latest.lastError || "Upscaling the film failed.", type: "error" }));
-          return;
-        }
+      const latest = await waitForFilm(refetchFilm);
+      if (latest?.status === "COMPLETED") {
+        dispatch(showFlash({ message: "The Full HD film is ready. Publish it when you want the client to see it.", type: "success" }));
+      } else if (latest?.status === "FAILED") {
+        dispatch(showFlash({ message: latest.lastError || "Upscaling the film failed.", type: "error" }));
+      } else {
+        dispatch(showFlash({ message: "Still upscaling — it will appear here when it finishes.", type: "info" }));
       }
-      dispatch(showFlash({ message: "Still upscaling — it will appear here when it finishes.", type: "info" }));
     } catch (error) {
       dispatch(showFlash({ message: error?.data?.message || error?.data?.error || "Could not upscale the film", type: "error" }));
     } finally {
@@ -276,7 +202,7 @@ export default function FilmAssemblyBar({ projectId, aspectRatio }) {
         {film?.status === "COMPLETED" && film?.videoUrl && (
           <button
             type="button"
-            onClick={() => navigate("/editor", { state: { assetUrl: film.videoUrl, assetName: "film.mp4" } })}
+            onClick={() => navigate("/editor", { state: { filmProjectId: projectId } })}
             className="flex min-h-9 items-center justify-center gap-2 rounded-md border border-sky-400/30 bg-sky-500/10 px-4 text-xs font-black text-sky-200 hover:text-sky-100"
           >
             <Wand2 size={14} /> Edit in AI editor

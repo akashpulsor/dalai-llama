@@ -2,6 +2,7 @@
 import React from "react";
 import {
   CAPTION_FONTS,
+  CAPTION_MOTIONS,
   CAPTION_STYLES,
   loadCaptionFonts,
   resolveCaptionFont,
@@ -15,15 +16,18 @@ const PREVIEW = {
   CLASSIC: { color: "#fff", textShadow: "0 0 2px #000", small: true },
   ELEGANT: { color: "#F5D880", textShadow: "0 1px 3px rgba(0,0,0,0.6)", large: true },
   TYPEWRITER: { color: "#fff", textShadow: "0 0 3px #000" },
+  NEON: { color: "#fff", textShadow: "0 0 4px #ff69b4, 0 0 10px #ff69b4, 0 0 18px #ff69b4", transform: "uppercase" },
+  HIGHLIGHT: { color: "#fff", textShadow: "0 0 3px #000, 2px 2px 0 #000", transform: "uppercase", markBg: "#8b36e0" },
 };
 
 /**
  * Choose a caption look and the lettering it is set in, with a live preview in the real face.
  *
  * <p>{@code inherit} adds a "Film's" choice for both, sent as null -- a dialogue line's caption
- * then follows whatever the film is set to.
+ * then follows whatever the film is set to. {@code onMotionChange} adds the film's entrance
+ * (CaptionMotion), previewed by the sample entering the same way (keyframes in index.css).
  */
-export default function CaptionLookPicker({ style, font, onChange, disabled, inherit = false, sample = "Forever starts today", filmStyle, filmFont }) {
+export default function CaptionLookPicker({ style, font, onChange, disabled, inherit = false, sample = "Forever starts today", filmStyle, filmFont, motion = "LOOK", onMotionChange }) {
   React.useEffect(() => { loadCaptionFonts(); }, []);
   const shownStyle = style || filmStyle || "REEL";
   const face = resolveCaptionFont(shownStyle, font, inherit ? filmFont : null, sample);
@@ -62,9 +66,22 @@ export default function CaptionLookPicker({ style, font, onChange, disabled, inh
           ))}
         </select>
       </label>
+      {onMotionChange && (
+        <div className="flex flex-wrap items-center gap-1">
+          <span className="text-[10px] font-semibold text-slate-400">Movement</span>
+          {CAPTION_MOTIONS.map((option) => (
+            <button key={option.value} type="button" disabled={disabled} onClick={() => onMotionChange(option.value)}
+              className={chip(motion === option.value)}>
+              {option.label}
+            </button>
+          ))}
+        </div>
+      )}
       {/* A dark strip standing in for the picture, the sample set in the real face. */}
-      <div className="flex min-h-[3.25rem] items-center justify-center rounded-md bg-gradient-to-br from-slate-700 to-slate-900 px-3 py-2 text-center">
+      <div className="flex min-h-[3.25rem] items-center justify-center overflow-hidden rounded-md bg-gradient-to-br from-slate-700 to-slate-900 px-3 py-2 text-center">
         <span
+          key={`${shownStyle}-${motion}`}
+          className={onMotionChange ? `caption-motion caption-motion-${motion.toLowerCase()}` : undefined}
           style={{
             fontFamily: `"${face.family}", sans-serif`,
             fontWeight: face.weight || 400,
@@ -80,6 +97,10 @@ export default function CaptionLookPicker({ style, font, onChange, disabled, inh
           {look.highlight
             ? text.split(/\s+/).map((word, index) => (
               <span key={index} style={index === 0 ? { color: look.highlight } : undefined}>{index ? " " : ""}{word}</span>
+            ))
+            : look.markBg
+            ? text.split(/\s+/).map((word, index) => (
+              <React.Fragment key={index}>{index ? " " : ""}<span style={index === 1 ? { background: look.markBg, borderRadius: 6, padding: "0 4px" } : undefined}>{word}</span></React.Fragment>
             ))
             : text}
         </span>

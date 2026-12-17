@@ -4,6 +4,7 @@ import { useDispatch } from "react-redux";
 import { Check, Loader2, UserCircle, X } from "lucide-react";
 import { showFlash } from "@dalaillama/shared-store";
 import { useChoosePosterFrameMutation, useGetPosterFramesQuery, usePublishFilmToProfileMutation } from "../../api/showcaseEndpoints.js";
+import { useGetLatestFilmQuery } from "../../api/creatorEndpoints.js";
 
 /**
  * Puts a film on the creator's profile, with the thumbnail it shows there chosen from the film's
@@ -13,6 +14,10 @@ import { useChoosePosterFrameMutation, useGetPosterFramesQuery, usePublishFilmTo
 export default function PublishToProfileDialog({ projectId, onProfile, onClose }) {
   const dispatch = useDispatch();
   const { data: frames = [], isLoading } = useGetPosterFramesQuery(projectId);
+  // The combined film itself, so the creator sees what goes on the profile, not only its thumbnail.
+  const { data: film } = useGetLatestFilmQuery(projectId);
+  const playable = film?.status === "COMPLETED" && film?.videoUrl;
+  const poster = frames.find((frame) => frame.chosen)?.url;
   const [choose, chooseState] = useChoosePosterFrameMutation();
   const [publish, publishState] = usePublishFilmToProfileMutation();
   const fail = (error, fallback) => dispatch(showFlash({ message: error?.data?.message || error?.data?.error || fallback, type: "error" }));
@@ -36,12 +41,19 @@ export default function PublishToProfileDialog({ projectId, onProfile, onClose }
         <div className="flex items-start justify-between gap-3">
           <div>
             <h3 id="profile-publish-title" className="text-base font-bold text-white">{onProfile ? "Profile thumbnail" : "Publish to your profile"}</h3>
-            <p className="mt-1 text-xs text-slate-400">Pick the frame your profile shows for this film.</p>
+            <p className="mt-1 text-xs text-slate-400">This film goes on your profile. Pick the frame it shows until it's played.</p>
           </div>
           <button type="button" aria-label="Close" onClick={onClose} className="creator-control flex h-8 w-8 items-center justify-center text-slate-300">
             <X size={14} />
           </button>
         </div>
+
+        {playable ? (
+          <video src={film.videoUrl} poster={poster} controls playsInline preload="metadata"
+                 className="mx-auto mt-4 max-h-[50vh] rounded-lg bg-black" aria-label="The combined film" />
+        ) : (
+          <p className="mt-4 text-sm text-amber-200/90">This project has no finished film yet. Combine its shots first, then publish it here.</p>
+        )}
 
         {isLoading && <p className="mt-4 flex items-center gap-2 text-sm text-slate-400"><Loader2 size={14} className="animate-spin" /> Loading the frames…</p>}
         {!isLoading && frames.length === 0 && <p className="mt-4 text-sm text-slate-400">This film has no frames to choose from yet.</p>}
@@ -65,7 +77,7 @@ export default function PublishToProfileDialog({ projectId, onProfile, onClose }
           {onProfile ? (
             <button type="button" onClick={onClose} className="creator-primary px-4 py-2 text-sm font-bold text-white">Done</button>
           ) : (
-            <button type="button" onClick={handlePublish} disabled={publishState.isLoading}
+            <button type="button" onClick={handlePublish} disabled={publishState.isLoading || !playable}
                     className="creator-primary flex items-center gap-2 px-4 py-2 text-sm font-bold text-white disabled:opacity-50">
               {publishState.isLoading ? <Loader2 size={14} className="animate-spin" /> : <UserCircle size={14} />} Publish to profile
             </button>

@@ -45,6 +45,7 @@ export function initialFinish(film, shotCount) {
     captionsOn: Boolean(film?.captionStyle) && film.captionStyle !== "NONE",
     captionStyle: film?.captionStyle && film.captionStyle !== "NONE" ? film.captionStyle : "REEL",
     captionFont: film?.captionFont || null,
+    captionMotion: film?.captionMotion || "LOOK",
     lines,
   };
 }
@@ -63,16 +64,18 @@ export function finishRequest(finish) {
     transitionSeconds: finish.transitionSeconds,
     captionStyle: finish.captionsOn ? finish.captionStyle : "NONE",
     captionFont: finish.captionsOn ? finish.captionFont : null,
+    captionMotion: finish.captionsOn ? finish.captionMotion || "LOOK" : null,
     captions,
   };
 }
 
-export default function FilmFinishOptions({ value, onChange, disabled }) {
+/** {@code showLines}: false when the lines are typed elsewhere -- the AI editor puts each on its cut. */
+export default function FilmFinishOptions({ value, onChange, disabled, showLines = true, stacked = false }) {
   const set = (patch) => onChange({ ...value, ...patch });
   const blends = value.transition !== "CUT";
 
   return (
-    <div className="mt-3 grid gap-3 rounded-md border border-white/10 bg-black/20 p-3 sm:grid-cols-2">
+    <div className={`mt-3 grid gap-3 rounded-md border border-white/10 bg-black/20 p-3 ${stacked ? "" : "sm:grid-cols-2"}`}>
       <div>
         <p className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wide text-slate-400">
           <Blend size={12} /> Between shots
@@ -133,8 +136,10 @@ export default function FilmFinishOptions({ value, onChange, disabled }) {
               disabled={disabled}
               sample={value.lines.find((line) => line.trim()) || "Forever starts today"}
               onChange={({ style, font }) => set({ captionStyle: style || "REEL", captionFont: font })}
+              motion={value.captionMotion || "LOOK"}
+              onMotionChange={(captionMotion) => set({ captionMotion })}
             />
-            {value.lines.map((text, index) => (
+            {showLines && value.lines.map((text, index) => (
               <input
                 // eslint-disable-next-line react/no-array-index-key
                 key={index}
@@ -152,8 +157,9 @@ export default function FilmFinishOptions({ value, onChange, disabled }) {
               />
             ))}
             <p className="text-[10px] leading-relaxed text-slate-500">
-              {CAPTION_STYLES.find((option) => option.value === value.captionStyle)?.hint}. One line per shot;
-              dialogue lines are captioned from the Sound panel.
+              {CAPTION_STYLES.find((option) => option.value === value.captionStyle)?.hint}.{showLines
+                ? " One line per shot; dialogue lines are captioned from the Sound panel."
+                : " Type each shot's line on its cut."}
             </p>
           </div>
         )}
