@@ -13,10 +13,21 @@ import { CAPTION_STYLES } from "../../utils/captionLooks.js";
  * whatever the last film was made with, so combining again keeps the same look.
  */
 
+// The browser twin of post-production's FilmTransition enum.
 export const TRANSITIONS = [
   { value: "CROSSFADE", label: "Crossfade" },
+  { value: "DISSOLVE", label: "Dissolve" },
   { value: "DIP_TO_BLACK", label: "Dip to black" },
   { value: "DIP_TO_WHITE", label: "Dip to white" },
+  { value: "SLIDE_LEFT", label: "Slide left" },
+  { value: "SLIDE_UP", label: "Slide up" },
+  { value: "SMOOTH_LEFT", label: "Smooth pan" },
+  { value: "WIPE", label: "Wipe" },
+  { value: "CIRCLE_OPEN", label: "Circle open" },
+  { value: "ZOOM_IN", label: "Zoom in" },
+  { value: "RADIAL", label: "Clock wipe" },
+  { value: "BLUR", label: "Blur" },
+  { value: "PIXELATE", label: "Pixelate" },
   { value: "CUT", label: "Straight cut" },
 ];
 

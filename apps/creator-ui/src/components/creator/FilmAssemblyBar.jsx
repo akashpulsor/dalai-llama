@@ -1,10 +1,10 @@
 // @ts-nocheck
 import React from "react";
 import { useDispatch } from "react-redux";
-import { AlertTriangle, Download, Film, Loader2, Send, Sparkles, Upload, UserCircle } from "lucide-react";
+import { AlertTriangle, Download, Film, Loader2, Send, Sparkles, Upload, UserCircle, Wand2 } from "lucide-react";
 import { showFlash } from "@dalaillama/shared-store";
 import ShotCanvasPlayer from "./ShotCanvasPlayer.jsx";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useGetMyShowcaseQuery } from "../../api/showcaseEndpoints.js";
 import PublishToProfileDialog from "../showcase/PublishToProfileDialog.jsx";
 import FilmFinishOptions, { finishRequest, initialFinish } from "./FilmFinishOptions.jsx";
@@ -77,6 +77,7 @@ export default function FilmAssemblyBar({ projectId, aspectRatio }) {
     if (finish === null && shotCount > 0 && !filmLoading) setFinish(initialFinish(film, shotCount));
   }, [finish, shotCount, film, filmLoading]);
   const fileRef = React.useRef(null);
+  const navigate = useNavigate();
 
   /** The film, saved so it can be cut elsewhere. Fetched and handed over as a blob because the
    * download attribute is ignored for cross-origin URLs, which would open it in a tab instead. */
@@ -268,6 +269,17 @@ export default function FilmAssemblyBar({ projectId, aspectRatio }) {
             className="flex min-h-9 items-center justify-center gap-2 rounded-md border border-white/10 px-4 text-xs font-black text-slate-300 hover:text-slate-100"
           >
             <Download size={14} /> Download to edit
+          </button>
+        )}
+
+        {/* Straight into the AI editor with this film loaded, for trims, patches and further edits. */}
+        {film?.status === "COMPLETED" && film?.videoUrl && (
+          <button
+            type="button"
+            onClick={() => navigate("/editor", { state: { assetUrl: film.videoUrl, assetName: "film.mp4" } })}
+            className="flex min-h-9 items-center justify-center gap-2 rounded-md border border-sky-400/30 bg-sky-500/10 px-4 text-xs font-black text-sky-200 hover:text-sky-100"
+          >
+            <Wand2 size={14} /> Edit in AI editor
           </button>
         )}
 
