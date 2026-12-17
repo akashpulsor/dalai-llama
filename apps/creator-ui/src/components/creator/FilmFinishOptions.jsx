@@ -1,10 +1,13 @@
 // @ts-nocheck
 import React from "react";
 import { Captions, Blend } from "lucide-react";
+import CaptionLookPicker from "./CaptionLookPicker.jsx";
+import { CAPTION_STYLES } from "../../utils/captionLooks.js";
 
 /**
  * How the film is finished when the shots are joined: what happens at each join, and the
- * Instagram-style captions burned into it.
+ * captions burned into it -- their look and lettering. Spoken dialogue lines carry their own
+ * captions (from the Sound panel); a line set to "Film's" follows the look chosen here.
  *
  * <p>Controlled: the parent holds the value and sends it with the combine request. It starts from
  * whatever the last film was made with, so combining again keeps the same look.
@@ -28,7 +31,9 @@ export function initialFinish(film, shotCount) {
     // joins are the better start for generated shots.
     transition: film?.transition && film.transition !== "CUT" ? film.transition : "CROSSFADE",
     transitionSeconds: Number(film?.transitionSeconds) || 0.4,
-    captionsOn: film?.captionStyle === "REEL",
+    captionsOn: Boolean(film?.captionStyle) && film.captionStyle !== "NONE",
+    captionStyle: film?.captionStyle && film.captionStyle !== "NONE" ? film.captionStyle : "REEL",
+    captionFont: film?.captionFont || null,
     lines,
   };
 }
@@ -40,10 +45,13 @@ export function finishRequest(finish) {
       .map((text, index) => ({ text: text.trim(), shotNumber: index + 1 }))
       .filter((line) => line.text)
     : [];
+  // The look is sent whenever captions are on, even with no lines typed: dialogue captions set to
+  // the film's look use it.
   return {
     transition: finish.transition,
     transitionSeconds: finish.transitionSeconds,
-    captionStyle: captions.length ? "REEL" : "NONE",
+    captionStyle: finish.captionsOn ? finish.captionStyle : "NONE",
+    captionFont: finish.captionsOn ? finish.captionFont : null,
     captions,
   };
 }
@@ -104,16 +112,23 @@ export default function FilmFinishOptions({ value, onChange, disabled }) {
             checked={value.captionsOn}
             onChange={(event) => set({ captionsOn: event.target.checked })}
           />
-          <Captions size={12} /> Instagram-style captions
+          <Captions size={12} /> Captions
         </label>
         {value.captionsOn && (
           <div className="mt-1.5 space-y-1.5">
+            <CaptionLookPicker
+              style={value.captionStyle}
+              font={value.captionFont}
+              disabled={disabled}
+              sample={value.lines.find((line) => line.trim()) || "Forever starts today"}
+              onChange={({ style, font }) => set({ captionStyle: style || "REEL", captionFont: font })}
+            />
             {value.lines.map((text, index) => (
               <input
                 // eslint-disable-next-line react/no-array-index-key
                 key={index}
                 type="text"
-                maxLength={120}
+                maxLength={300}
                 disabled={disabled}
                 value={text}
                 placeholder={`Shot ${index + 1} — leave empty for no caption`}
@@ -126,7 +141,8 @@ export default function FilmFinishOptions({ value, onChange, disabled }) {
               />
             ))}
             <p className="text-[10px] leading-relaxed text-slate-500">
-              Bold capitals, up to three words at a time, the word being said lit up in yellow.
+              {CAPTION_STYLES.find((option) => option.value === value.captionStyle)?.hint}. One line per shot;
+              dialogue lines are captioned from the Sound panel.
             </p>
           </div>
         )}

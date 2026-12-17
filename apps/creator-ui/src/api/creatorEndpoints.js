@@ -3991,9 +3991,11 @@ export const creatorApi = apiSlice.injectEndpoints({
       invalidatesTags: (_r, _e, a) => [{ type: "CreatorHomeProjects", id: `sound-layers-${a?.projectId}` }],
     }),
     uploadSoundLayer: builder.mutation({
-      query: ({ projectId, shotId, kind, offsetMs, file }) => {
+      query: ({ projectId, shotId, kind, offsetMs, text, file }) => {
         const body = new FormData();
         body.append("file", file);
+        // A recorded dialogue line's words travel in the form, not the URL: they become its caption.
+        if (text) body.append("text", text);
         return {
           url: platformUrl(`/post-production/projects/${projectId}/sound-layers/upload`),
           method: "POST",

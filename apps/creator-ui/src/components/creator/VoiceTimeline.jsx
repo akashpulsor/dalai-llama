@@ -4,6 +4,13 @@ import { AudioLines, Bell, ChevronDown, ChevronUp, MessageSquareQuote, Mic, Musi
 import { formatTime } from "../../utils/voiceTimeline.js";
 import { placeSoundLayers } from "../../utils/soundLayers.js";
 
+/** How each kind of sound layer is drawn on the Sound lane. */
+const SOUND_LANE = {
+  DIALOGUE: { label: "Dialogue", Icon: MessageSquareQuote, bar: "bg-sky-400/60" },
+  MUSIC: { label: "Music", Icon: Music, bar: "bg-emerald-400/50" },
+  SOUND_EFFECT: { label: "Sound effect", Icon: Bell, bar: "bg-amber-400/60" },
+};
+
 const KIND_STYLE = {
   VOICE_OVER: { bar: "bg-purple-400/70", chip: "border-purple-400/30 bg-purple-500/10 text-purple-200", label: "Voice-over", Icon: Mic },
   DIALOGUE: { bar: "bg-sky-400/70", chip: "border-sky-400/30 bg-sky-500/10 text-sky-200", label: "Dialogue", Icon: MessageSquareQuote },
@@ -61,14 +68,14 @@ export default function VoiceTimeline({ timeline, soundLayers = [], onOpenShot }
                 {/* Each layer where the film render will mix it; switched-off ones dimmed. */}
                 <div className="relative h-4 w-full rounded bg-white/[0.03]">
                   {placedSound.map(({ layer, start, end, included }) => {
-                    const music = layer.kind === "MUSIC";
-                    const Icon = music ? Music : Bell;
+                    const lane = SOUND_LANE[layer.kind] || SOUND_LANE.SOUND_EFFECT;
+                    const Icon = lane.Icon;
                     return (
                       <button key={layer.layerId} type="button" onClick={() => onOpenShot?.(layer.shotId)}
-                        title={`${music ? "Music" : "Sound effect"}${layer.prompt ? `: ${layer.prompt}` : ""} · ${formatTime(start)}–${formatTime(end)}${included ? "" : " · switched off"}`}
+                        title={`${lane.label}${layer.prompt ? `: ${layer.prompt}` : ""} · ${formatTime(start)}–${formatTime(end)}${included ? "" : " · switched off"}`}
                         style={{ left: `${(start / total) * 100}%`, width: `${Math.max(((end - start) / total) * 100, 0.8)}%` }}
                         className={`absolute top-0 flex h-4 items-center overflow-hidden rounded px-0.5 ${
-                          music ? "bg-emerald-400/50" : "bg-amber-400/60"} ${included ? "" : "opacity-30"}`}>
+                          lane.bar} ${included ? "" : "opacity-30"}`}>
                         <Icon size={9} className="shrink-0 text-black/70" />
                       </button>
                     );

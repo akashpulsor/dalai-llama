@@ -1,0 +1,89 @@
+// @ts-nocheck
+import React from "react";
+import {
+  CAPTION_FONTS,
+  CAPTION_STYLES,
+  loadCaptionFonts,
+  resolveCaptionFont,
+} from "../../utils/captionLooks.js";
+
+/** The preview strip's look, roughly as the burned-in caption will be: colour, case and box. */
+const PREVIEW = {
+  REEL: { color: "#fff", textShadow: "0 0 3px #000, 2px 2px 0 #000", transform: "uppercase", highlight: "#FFD700" },
+  KARAOKE: { color: "#fff", textShadow: "0 0 3px #000", highlight: "#FFD700" },
+  BOXED: { color: "#fff", background: "rgba(0,0,0,0.75)", padding: "2px 10px", borderRadius: 6 },
+  CLASSIC: { color: "#fff", textShadow: "0 0 2px #000", small: true },
+  ELEGANT: { color: "#F5D880", textShadow: "0 1px 3px rgba(0,0,0,0.6)", large: true },
+  TYPEWRITER: { color: "#fff", textShadow: "0 0 3px #000" },
+};
+
+/**
+ * Choose a caption look and the lettering it is set in, with a live preview in the real face.
+ *
+ * <p>{@code inherit} adds a "Film's" choice for both, sent as null -- a dialogue line's caption
+ * then follows whatever the film is set to.
+ */
+export default function CaptionLookPicker({ style, font, onChange, disabled, inherit = false, sample = "Forever starts today", filmStyle, filmFont }) {
+  React.useEffect(() => { loadCaptionFonts(); }, []);
+  const shownStyle = style || filmStyle || "REEL";
+  const face = resolveCaptionFont(shownStyle, font, inherit ? filmFont : null, sample);
+  const look = PREVIEW[shownStyle] || PREVIEW.REEL;
+  const text = look.transform === "uppercase" && !face.script ? sample.toUpperCase() : sample;
+
+  const chip = (active) => `rounded-md border px-2 py-0.5 text-[10px] font-bold ${
+    active ? "border-purple-400/50 bg-purple-500/20 text-purple-100" : "border-white/10 text-slate-400 hover:text-slate-200"}`;
+
+  return (
+    <div className="space-y-1.5">
+      <div className="flex flex-wrap gap-1">
+        {inherit && (
+          <button type="button" disabled={disabled} onClick={() => onChange({ style: null, font })} className={chip(!style)}>
+            Film's
+          </button>
+        )}
+        {CAPTION_STYLES.map((option) => (
+          <button key={option.value} type="button" disabled={disabled} title={option.hint}
+            onClick={() => onChange({ style: option.value, font })} className={chip(style === option.value)}>
+            {option.label}
+          </button>
+        ))}
+      </div>
+      <label className="flex items-center gap-2 text-[10px] font-semibold text-slate-400">
+        Lettering
+        <select value={font || ""} disabled={disabled} onChange={(event) => onChange({ style, font: event.target.value || null })}
+          className="creator-input flex-1 px-1.5 py-0.5 text-[11px]">
+          <option value="">{inherit ? "Film's lettering" : "The look's own"}</option>
+          {["Clean", "Classic", "Calligraphy", "Hindi"].map((group) => (
+            <optgroup key={group} label={group === "Hindi" ? "Hindi + English" : group}>
+              {CAPTION_FONTS.filter((option) => option.group === group).map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </optgroup>
+          ))}
+        </select>
+      </label>
+      {/* A dark strip standing in for the picture, the sample set in the real face. */}
+      <div className="flex min-h-[3.25rem] items-center justify-center rounded-md bg-gradient-to-br from-slate-700 to-slate-900 px-3 py-2 text-center">
+        <span
+          style={{
+            fontFamily: `"${face.family}", sans-serif`,
+            fontWeight: face.weight || 400,
+            fontSize: look.large ? 26 : look.small ? 14 : 20,
+            lineHeight: 1.25,
+            color: look.color,
+            textShadow: look.textShadow,
+            background: look.background,
+            padding: look.padding,
+            borderRadius: look.borderRadius,
+          }}
+        >
+          {look.highlight
+            ? text.split(/\s+/).map((word, index) => (
+              <span key={index} style={index === 0 ? { color: look.highlight } : undefined}>{index ? " " : ""}{word}</span>
+            ))
+            : text}
+        </span>
+      </div>
+    </div>
+  );
+}

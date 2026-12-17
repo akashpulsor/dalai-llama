@@ -1,24 +1,30 @@
 // @ts-nocheck
 import React from "react";
 import { useDispatch } from "react-redux";
-import { Bell, Loader2, Music, Sparkles, Trash2, Upload } from "lucide-react";
+import { Bell, Captions, Loader2, MessageSquareText, Music, Sparkles, Trash2, Upload } from "lucide-react";
 import { showFlash } from "@dalaillama/shared-store";
 import {
   useDeleteSoundLayerMutation,
   useGenerateSoundLayerMutation,
+  useListBuiltinVoicesQuery,
   useListSoundLayersQuery,
   useUpdateSoundLayerMutation,
   useUploadSoundLayerMutation,
 } from "../../api/creatorEndpoints.js";
 import { isSoundLayerPending, msToSeconds, secondsToMs } from "../../utils/soundLayers.js";
+import { EMOTIONS } from "../../utils/captionLooks.js";
+import BuiltinVoicePicker from "./BuiltinVoicePicker.jsx";
+import CaptionLookPicker from "./CaptionLookPicker.jsx";
 
 const KIND = {
+  DIALOGUE: { label: "Dialogue", Icon: MessageSquareText, tone: "text-sky-200", placeholder: "The words to say, e.g. Maa, aaj main bahut khush hoon" },
   SOUND_EFFECT: { label: "Sound effect", Icon: Bell, tone: "text-amber-200", placeholder: "e.g. a single temple bell, long ring" },
   MUSIC: { label: "Music", Icon: Music, tone: "text-emerald-200", placeholder: "e.g. soft tanpura drone, no percussion" },
 };
 
-/** A shot's sound layers: music cues and sound effects placed on the film's timeline from this
- * shot. Each can be moved, levelled, switched out of the film or deleted; nothing is baked into
+/** A shot's sound layers: dialogue lines, music cues and sound effects placed on the film's
+ * timeline from this shot. A dialogue line is typed and spoken by a chosen voice with an emotion
+ * (or uploaded as your own recording), and can carry its own caption in its own look. Each can be moved, levelled, switched out of the film or deleted; nothing is baked into
  * the shot's clip -- the film render mixes whatever is switched on, where it is placed. */
 export default function SoundLayersPanel({ projectId, shot }) {
   const dispatch = useDispatch();
@@ -32,7 +38,11 @@ export default function SoundLayersPanel({ projectId, shot }) {
   const [uploadLayer, { isLoading: uploading }] = useUploadSoundLayerMutation();
   const [updateLayer] = useUpdateSoundLayerMutation();
   const [deleteLayer] = useDeleteSoundLayerMutation();
-  const [kind, setKind] = React.useState("SOUND_EFFECT");
+  const { data: voices = [] } = useListBuiltinVoicesQuery();
+  const [kind, setKind] = React.useState("DIALOGUE");
+  const [voice, setVoice] = React.useState(null);
+  const [emotion, setEmotion] = React.useState("natural");
+  const [caption, setCaption] = React.useState({ on: true, style: null, font: null });
   const [prompt, setPrompt] = React.useState("");
   const [startAt, setStartAt] = React.useState("0");
   const [lengthSeconds, setLengthSeconds] = React.useState(shot.durationSeconds || "");
@@ -42,9 +52,18 @@ export default function SoundLayersPanel({ projectId, shot }) {
   const flashError = (error, fallback) =>
     dispatch(showFlash({ message: error?.data?.message || fallback, type: "error" }));
 
+  const dialogue = kind === "DIALOGUE";
+  const dialogueFields = () => (dialogue ? {
+    voiceId: voice?.providerVoiceId,
+    emotion: emotion === "natural" ? undefined : emotion,
+    captioned: caption.on,
+    captionStyle: caption.style || undefined,
+    captionFont: caption.font || undefined,
+  } : {});
+
   const handleGenerate = async () => {
     const offsetMs = secondsToMs(startAt);
-    if (!prompt.trim() || offsetMs == null) return;
+    if (!prompt.trim() || offsetMs == null || (dialogue && !voice)) return;
     try {
       await generate({
         projectId,
@@ -53,6 +72,7 @@ export default function SoundLayersPanel({ projectId, shot }) {
         prompt: prompt.trim(),
         offsetMs,
         durationSeconds: kind === "MUSIC" && lengthSeconds ? Number(lengthSeconds) : undefined,
+        ...dialogueFields(),
       }).unwrap();
       dispatch(showFlash({ message: `${KIND[kind].label} queued for shot ${shot.shotNumber} -- it appears here when ready`, type: "success" }));
       setPrompt("");
@@ -65,7 +85,7 @@ export default function SoundLayersPanel({ projectId, shot }) {
     const offsetMs = secondsToMs(startAt);
     if (!file || offsetMs == null) return;
     try {
-      await uploadLayer({ projectId, shotId: shot.id, kind, offsetMs, file }).unwrap();
+      await uploadLayer({ projectId, shotId: shot.id, kind, offsetMs, file, text: dialogue ? prompt.trim() : undefined }).unwrap();
       dispatch(showFlash({ message: `File received -- checking it for sound`, type: "success" }));
     } catch (error) {
       flashError(error, "Could not use that file");
@@ -84,7 +104,7 @@ export default function SoundLayersPanel({ projectId, shot }) {
     <div className="rounded-md border border-white/10 bg-white/[0.02] p-2.5">
       <p className="text-[10px] font-extrabold uppercase tracking-wide text-slate-300">Sound</p>
       <p className="mt-0.5 text-[10px] text-slate-500">
-        Music and sound effects placed from this shot. They are mixed into the film when it renders — switch one off or move it, then render again.
+        Dialogue, music and sound effects placed from this shot. They are mixed into the film when it renders — switch one off or move it, then render again.
       </p>
 
       {layers.length > 0 && (
@@ -96,8 +116,13 @@ export default function SoundLayersPanel({ projectId, shot }) {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className={`flex items-center gap-1 text-[10px] font-bold ${tone}`}><Icon size={11} /> {label}</span>
                   <span className="min-w-0 flex-1 truncate text-[11px] text-slate-200" title={layer.prompt || "Uploaded"}>
-                    {layer.prompt || "Uploaded file"}
+                    {layer.kind === "DIALOGUE" && layer.prompt ? `“${layer.prompt}”` : layer.prompt || "Uploaded file"}
                   </span>
+                  {layer.kind === "DIALOGUE" && layer.source === "GENERATED" && (
+                    <span className="text-[10px] text-slate-500">
+                      {voiceName(voices, layer.voiceId)}{layer.emotion ? ` · ${layer.emotion}` : ""}
+                    </span>
+                  )}
                   <label className="flex items-center gap-1 text-[10px] font-semibold text-slate-300">
                     <input type="checkbox" checked={layer.included} onChange={(e) => patch(layer, { included: e.target.checked })} />
                     In the film
@@ -124,6 +149,9 @@ export default function SoundLayersPanel({ projectId, shot }) {
                     <span className="text-[10px] text-slate-500">{Number(layer.durationSeconds).toFixed(1)}s long</span>
                   )}
                 </div>
+                {layer.kind === "DIALOGUE" && layer.prompt && (
+                  <LayerCaption layer={layer} onPatch={(change) => patch(layer, change)} />
+                )}
               </div>
             );
           })}
@@ -143,22 +171,76 @@ export default function SoundLayersPanel({ projectId, shot }) {
           <LayerNumber label="Starts at (s)" value={startAt} onChange={setStartAt} />
           {kind === "MUSIC" && <LayerNumber label="Length (s)" value={String(lengthSeconds)} onChange={setLengthSeconds} />}
         </div>
+        {dialogue && (
+          <div className="space-y-1.5 rounded border border-sky-400/15 bg-sky-500/[0.03] p-2">
+            <BuiltinVoicePicker selectedVoiceId={voice?.providerVoiceId} onSelect={setVoice} label="Voice" showFaceImage={false} />
+            <label className="flex items-center gap-2 text-[10px] font-semibold text-slate-400">
+              Emotion
+              <select value={emotion} onChange={(e) => setEmotion(e.target.value)} className="creator-input px-1.5 py-0.5 text-[11px]">
+                {EMOTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
+              </select>
+            </label>
+            <label className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-300">
+              <input type="checkbox" checked={caption.on} onChange={(e) => setCaption({ ...caption, on: e.target.checked })} />
+              <Captions size={11} /> Caption this line while it is spoken
+            </label>
+            {caption.on && (
+              <CaptionLookPicker inherit style={caption.style} font={caption.font} sample={prompt.trim() || "Maa, aaj main bahut khush hoon"}
+                onChange={({ style, font }) => setCaption({ ...caption, style, font })} />
+            )}
+          </div>
+        )}
         <div className="flex gap-2">
           <input value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder={KIND[kind].placeholder}
             className="creator-input flex-1 px-2.5 py-1.5 text-[11px]" />
-          <button type="button" disabled={busy || !prompt.trim() || secondsToMs(startAt) == null} onClick={handleGenerate}
+          <button type="button" disabled={busy || !prompt.trim() || secondsToMs(startAt) == null || (dialogue && !voice)} onClick={handleGenerate}
+            title={dialogue && !voice ? "Choose a voice first" : undefined}
             className="flex items-center gap-1 rounded-md border border-purple-400/40 bg-purple-500/15 px-2.5 py-1 text-[10px] font-bold text-purple-100 disabled:opacity-50">
             {generating ? <Loader2 size={11} className="animate-spin" /> : <Sparkles size={11} />}
-            {generating ? "Generating…" : "Generate"}
+            {generating ? "Generating…" : dialogue ? "Speak" : "Generate"}
           </button>
           <input ref={fileRef} type="file" accept="audio/*" className="hidden" onChange={(e) => handleUpload(e.target.files?.[0])} />
-          <button type="button" disabled={busy} onClick={() => fileRef.current?.click()} title="Upload your own sound file"
+          <button type="button" disabled={busy} onClick={() => fileRef.current?.click()}
+            title={dialogue ? "Upload your own recording of this line (the words above become its caption)" : "Upload your own sound file -- music from anywhere"}
             className="flex items-center gap-1 rounded-md border border-white/10 bg-white/5 px-2.5 py-1 text-[10px] font-bold text-slate-200 disabled:opacity-50">
             {uploading ? <Loader2 size={11} className="animate-spin" /> : <Upload size={11} />}
             Upload
           </button>
         </div>
       </div>
+    </div>
+  );
+}
+
+/** The voice's name for a provider voice id, from the built-in catalogue. */
+function voiceName(voices, voiceId) {
+  const voice = voices.find((candidate) => candidate.providerVoiceId === voiceId);
+  return voice?.displayName?.split(" - ")[0] || "Voice";
+}
+
+/** A spoken line's caption: on or off, and its own look and lettering (or the film's). Changing
+ * it re-renders nothing until the film is combined again. */
+function LayerCaption({ layer, onPatch }) {
+  const [open, setOpen] = React.useState(false);
+  return (
+    <div className="mt-1.5">
+      <div className="flex items-center gap-3">
+        <label className="flex items-center gap-1 text-[10px] font-semibold text-slate-300">
+          <input type="checkbox" checked={layer.captioned} onChange={(e) => onPatch({ captioned: e.target.checked })} />
+          <Captions size={11} /> Caption
+        </label>
+        {layer.captioned && (
+          <button type="button" onClick={() => setOpen(!open)} className="text-[10px] font-bold text-purple-300 hover:text-purple-200">
+            {open ? "Hide look" : "Change look"}
+          </button>
+        )}
+      </div>
+      {layer.captioned && open && (
+        <div className="mt-1.5">
+          <CaptionLookPicker inherit style={layer.captionStyle} font={layer.captionFont} sample={layer.prompt}
+            onChange={({ style, font }) => onPatch({ ...(style ? { captionStyle: style } : {}), ...(font ? { captionFont: font } : {}) })} />
+        </div>
+      )}
     </div>
   );
 }
