@@ -1,246 +1,148 @@
 // @ts-nocheck
 import React, { useRef, useState } from "react";
-import { AlertTriangle, Clapperboard, ImagePlus, Loader2, Sparkles, VideoIcon, X } from "lucide-react";
+import { Link } from "react-router-dom";
+import { AlertTriangle, Clapperboard, ImagePlus, Loader2, Lock, Sparkles, X } from "lucide-react";
 import { usePatchEditor } from "../state/PatchEditorProvider.jsx";
-import { formatDuration } from "../utils/time.js";
+import { formatTimecode } from "../utils/time.js";
+import { MAX_REFERENCE_IMAGES, selectionCheck } from "../utils/sectionEdit.js";
 
-// Model-agnostic by design: the backend decides which provider actually runs
-// the video-to-video edit (Kling today; swap/extend PROVIDERS when the backend
-// wires up Seedance, Veo, fal.ai, etc. — the request shape stays the same).
-const PROVIDERS = [
-  { value: "kling", model: "kling-o3-pro", label: "Kling O3 Pro (video-to-video)", disabled: false },
-  { value: "seedance", model: "seedance-v1", label: "Seedance (coming soon)", disabled: true },
-  { value: "veo", model: "veo-3", label: "Veo (coming soon)", disabled: true },
+const IDEAS = [
+  "Fix the hands and fingers in @Video1",
+  "Make @Video1 warm golden-hour light",
+  "Change the outfit in @Video1 to the one in @Image1",
+  "Remove the glitch and keep the motion smooth",
 ];
 
-const MAX_REFERENCE_IMAGES = 4;
-const MAX_REFERENCE_VIDEOS = 1;
-
-export default function AiEditPanel() {
+/**
+ * Edit the part selected on the timeline with Kling O3 Pro: say what to change, optionally add up to
+ * four reference images, and the edited part is patched back over the same in/out points.
+ *
+ * <p>{@code locked} keeps the panel visible with the action swapped for a subscribe link.
+ */
+export default function AiEditPanel({ locked = false }) {
   const { state, actions } = usePatchEditor();
   const { aiEdit, selection } = state;
-  const [providerValue, setProviderValue] = useState(PROVIDERS[0].value);
   const [prompt, setPrompt] = useState("");
-  const [negativePrompt, setNegativePrompt] = useState("");
-  const [referenceImages, setReferenceImages] = useState([]); // [{ file, url }]
-  const [referenceVideo, setReferenceVideo] = useState(null); // { file, url }
-  const referenceInputRef = useRef(null);
-  const referenceVideoInputRef = useRef(null);
+  const [images, setImages] = useState([]); // [{ file, url }]
+  const [keepAudio, setKeepAudio] = useState(true);
+  const imageInput = useRef(null);
 
   const processing = aiEdit.status === "processing";
-  const provider = PROVIDERS.find((item) => item.value === providerValue) || PROVIDERS[0];
-  const selectionSeconds = selection ? Math.max(0, selection.outPoint - selection.inPoint) : 0;
+  const check = selectionCheck(selection);
+  const canGenerate = !locked && check.ok && prompt.trim().length > 0 && !processing;
 
-  const handleReferenceImagesChange = (fileList) => {
+  const addImages = (fileList) => {
     const incoming = Array.from(fileList || []);
-    if (!incoming.length) return;
-    setReferenceImages((current) => {
-      const room = Math.max(0, MAX_REFERENCE_IMAGES - current.length);
-      const accepted = incoming.slice(0, room).map((file) => ({ file, url: URL.createObjectURL(file) }));
-      return [...current, ...accepted];
-    });
+    setImages((current) => [
+      ...current,
+      ...incoming.slice(0, Math.max(0, MAX_REFERENCE_IMAGES - current.length)).map((file) => ({ file, url: URL.createObjectURL(file) })),
+    ]);
   };
+  const removeImage = (index) => setImages((current) => {
+    URL.revokeObjectURL(current[index].url);
+    return current.filter((_, i) => i !== index);
+  });
+  const addMention = (token) => setPrompt((text) => `${text}${text && !text.endsWith(" ") ? " " : ""}${token} `);
 
-  const removeReferenceImage = (index) => {
-    setReferenceImages((current) => {
-      const target = current[index];
-      if (target) URL.revokeObjectURL(target.url);
-      return current.filter((_, itemIndex) => itemIndex !== index);
-    });
-  };
-
-  const handleReferenceVideoChange = (fileList) => {
-    const file = fileList?.[0];
-    if (!file) return;
-    setReferenceVideo((current) => {
-      if (current) URL.revokeObjectURL(current.url);
-      return { file, url: URL.createObjectURL(file) };
-    });
-  };
-
-  const removeReferenceVideo = () => {
-    setReferenceVideo((current) => {
-      if (current) URL.revokeObjectURL(current.url);
-      return null;
-    });
-  };
-
-  const handleGenerate = async () => {
-    if (!selection || !prompt.trim() || processing) return;
-    await actions.generateAiEdit({
-      provider: provider.value,
-      model: provider.model,
-      prompt: prompt.trim(),
-      negativePrompt: negativePrompt.trim(),
-      referenceImages: referenceImages.map((item) => item.file),
-      referenceVideos: referenceVideo ? [referenceVideo.file] : [],
-    });
+  const generate = () => {
+    if (!canGenerate) return;
+    actions.generateAiEdit({ prompt: prompt.trim(), referenceImages: images.map((item) => item.file), keepAudio });
   };
 
   return (
-    <div className="rounded-lg border border-white/10 bg-black/25 p-3">
-      <div className="flex items-center justify-between">
-        <p className="text-xs font-black uppercase tracking-normal text-slate-400">AI edit</p>
-        <span className="rounded border border-purple-300/20 bg-purple-400/10 px-2 py-0.5 text-[10px] font-black uppercase text-purple-100">Beta</span>
+    <div className="rounded-lg border border-purple-300/20 bg-purple-500/[0.05] p-3">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-xs font-black uppercase tracking-normal text-purple-100">Edit the selected part</p>
+        <span className="rounded border border-white/10 bg-black/30 px-2 py-0.5 text-[10px] font-black text-slate-300">Kling O3 Pro</span>
+      </div>
+
+      <div className={`mt-2 flex items-start gap-2 rounded-lg border px-2 py-1.5 ${
+        check.ok ? "border-emerald-300/25 bg-emerald-400/[0.07]" : "border-amber-300/25 bg-amber-400/[0.07]"}`}>
+        <Clapperboard size={14} className={`mt-0.5 shrink-0 ${check.ok ? "text-emerald-200" : "text-amber-200"}`} />
+        <p className="text-[11px] font-semibold text-slate-200">
+          {selection ? (
+            <><span className="font-black">@Video1</span> = {formatTimecode(selection.inPoint)} to {formatTimecode(selection.outPoint)}
+              {" "}({check.seconds.toFixed(1)} s). </>
+          ) : null}
+          {check.message}
+        </p>
       </div>
 
       <label className="mt-2 block">
-        <span className="mb-1 block text-[10px] font-black uppercase tracking-normal text-slate-500">Provider</span>
-        <select
-          value={providerValue}
-          onChange={(event) => setProviderValue(event.target.value)}
-          className="h-9 w-full rounded-lg border border-white/10 bg-black/40 px-2 text-xs font-bold text-slate-100 focus:border-purple-400/60 focus:outline-none"
-        >
-          {PROVIDERS.map((item) => (
-            <option key={item.value} value={item.value} disabled={item.disabled} className="bg-slate-950 text-slate-100">
-              {item.label}
-            </option>
-          ))}
-        </select>
-      </label>
-
-      {selection && (
-        <div className="mt-2 flex items-center gap-2 rounded-lg border border-purple-300/20 bg-purple-400/10 px-2 py-1.5">
-          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md bg-purple-400/20 text-purple-100">
-            <Clapperboard size={14} />
-          </span>
-          <p className="min-w-0 text-[11px] font-semibold text-slate-300">
-            <span className="font-black text-purple-100">@Video1</span> attached — the selected{" "}
-            <span className="font-black text-slate-100">{formatDuration(selectionSeconds)}</span> clip (timeline selection)
-            is the video being edited.
-          </p>
-        </div>
-      )}
-
-      <label className="mt-2 block">
-        <span className="mb-1 block text-[10px] font-black uppercase tracking-normal text-slate-500">Edit instructions</span>
+        <span className="mb-1 block text-[10px] font-black uppercase tracking-normal text-slate-500">What should change?</span>
         <textarea
           value={prompt}
           onChange={(event) => setPrompt(event.target.value)}
-          placeholder="e.g. remove the visual glitch and smooth the camera pan. Reference an uploaded image with @Element1, @Element2…"
+          maxLength={2500}
+          placeholder="e.g. Make @Video1 warm golden-hour light and keep her face the same"
           className="min-h-[4.5rem] w-full resize-y rounded-lg border border-white/10 bg-black/40 px-2 py-1.5 text-xs font-semibold text-slate-100 focus:border-purple-400/60 focus:outline-none"
         />
       </label>
+      <div className="mt-1 flex flex-wrap gap-1">
+        {IDEAS.map((idea) => (
+          <button key={idea} type="button" onClick={() => setPrompt(idea)}
+                  className="rounded-full border border-white/10 px-2 py-0.5 text-[10px] font-bold text-slate-400 hover:border-purple-300/40 hover:text-slate-100">
+            {idea.replace(/ in @Video1| @Video1/g, "").replace(/@Image1/, "a photo")}
+          </button>
+        ))}
+      </div>
 
-      <div className="mt-2">
+      <div className="mt-3">
         <div className="mb-1 flex items-center justify-between">
-          <span className="block text-[10px] font-black uppercase tracking-normal text-slate-500">
-            Reference images (optional)
-          </span>
-          <span className="text-[10px] font-bold text-slate-600">{referenceImages.length}/{MAX_REFERENCE_IMAGES}</span>
+          <span className="text-[10px] font-black uppercase tracking-normal text-slate-500">Reference images (optional)</span>
+          <span className="text-[10px] font-bold text-slate-600">{images.length}/{MAX_REFERENCE_IMAGES}</span>
         </div>
-        {referenceImages.length > 0 && (
+        {images.length > 0 && (
           <div className="mb-1.5 grid grid-cols-4 gap-1.5">
-            {referenceImages.map((item, index) => (
+            {images.map((item, index) => (
               <div key={item.url} className="group relative">
-                <img src={item.url} alt={`Element ${index + 1}`} className="h-14 w-full rounded-md object-cover" />
-                <span className="absolute bottom-0.5 left-0.5 rounded bg-black/70 px-1 text-[9px] font-black text-slate-200">
-                  @Element{index + 1}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => removeReferenceImage(index)}
-                  className="absolute -right-1 -top-1 grid h-5 w-5 place-items-center rounded-full bg-black/80 text-slate-300 opacity-0 group-hover:opacity-100 hover:text-white"
-                  aria-label={`Remove reference image ${index + 1}`}
-                >
+                <button type="button" onClick={() => addMention(`@Image${index + 1}`)} title={`Add @Image${index + 1} to the instruction`} className="block w-full">
+                  <img src={item.url} alt={`Reference ${index + 1}`} className="h-14 w-full rounded-md object-cover" />
+                </button>
+                <span className="pointer-events-none absolute bottom-0.5 left-0.5 rounded bg-black/70 px-1 text-[9px] font-black text-slate-200">@Image{index + 1}</span>
+                <button type="button" onClick={() => removeImage(index)} aria-label={`Remove reference ${index + 1}`}
+                        className="absolute -right-1 -top-1 grid h-5 w-5 place-items-center rounded-full bg-black/80 text-slate-300 hover:text-white">
                   <X size={11} />
                 </button>
               </div>
             ))}
           </div>
         )}
-        {referenceImages.length < MAX_REFERENCE_IMAGES && (
-          <button
-            type="button"
-            onClick={() => referenceInputRef.current?.click()}
-            className="flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-dashed border-white/15 bg-black/40 text-xs font-bold text-slate-400 hover:border-purple-300/40 hover:text-slate-200"
-          >
-            <ImagePlus size={14} /> Add reference image{referenceImages.length ? "s" : ""}
+        {images.length < MAX_REFERENCE_IMAGES && (
+          <button type="button" onClick={() => imageInput.current?.click()}
+                  className="flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-dashed border-white/15 bg-black/40 text-xs font-bold text-slate-400 hover:border-purple-300/40 hover:text-slate-200">
+            <ImagePlus size={14} /> Add an outfit, place or look to copy
           </button>
         )}
-        <input
-          ref={referenceInputRef}
-          type="file"
-          accept="image/*"
-          multiple
-          className="hidden"
-          onChange={(event) => {
-            handleReferenceImagesChange(event.target.files);
-            event.target.value = "";
-          }}
-        />
+        <input ref={imageInput} type="file" accept="image/png,image/jpeg,image/webp" multiple className="hidden"
+               onChange={(event) => { addImages(event.target.files); event.target.value = ""; }} />
       </div>
 
-      <div className="mt-2">
-        <div className="mb-1 flex items-center justify-between">
-          <span className="block text-[10px] font-black uppercase tracking-normal text-slate-500">
-            Reference video (optional)
-          </span>
-          <span className="text-[10px] font-bold text-slate-600">{referenceVideo ? 1 : 0}/{MAX_REFERENCE_VIDEOS}</span>
-        </div>
-        {referenceVideo ? (
-          <div className="group relative mb-1.5">
-            <video src={referenceVideo.url} muted preload="metadata" className="h-20 w-full rounded-md bg-black object-cover" />
-            <span className="absolute bottom-0.5 left-0.5 rounded bg-black/70 px-1 text-[9px] font-black text-slate-200">
-              @RefVideo1
-            </span>
-            <button
-              type="button"
-              onClick={removeReferenceVideo}
-              className="absolute -right-1 -top-1 grid h-5 w-5 place-items-center rounded-full bg-black/80 text-slate-300 opacity-0 group-hover:opacity-100 hover:text-white"
-              aria-label="Remove reference video"
-            >
-              <X size={11} />
-            </button>
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={() => referenceVideoInputRef.current?.click()}
-            className="flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-dashed border-white/15 bg-black/40 text-xs font-bold text-slate-400 hover:border-purple-300/40 hover:text-slate-200"
-          >
-            <VideoIcon size={14} /> Upload a video for style reference
-          </button>
-        )}
-        <input
-          ref={referenceVideoInputRef}
-          type="file"
-          accept="video/*"
-          className="hidden"
-          onChange={(event) => {
-            handleReferenceVideoChange(event.target.files);
-            event.target.value = "";
-          }}
-        />
-      </div>
-
-      <label className="mt-2 block">
-        <span className="mb-1 block text-[10px] font-black uppercase tracking-normal text-slate-500">Negative prompt (optional)</span>
-        <input
-          value={negativePrompt}
-          onChange={(event) => setNegativePrompt(event.target.value)}
-          placeholder="e.g. no extra objects, no camera shake"
-          className="h-9 w-full rounded-lg border border-white/10 bg-black/40 px-2 text-xs font-semibold text-slate-100 focus:border-purple-400/60 focus:outline-none"
-        />
+      <label className="mt-3 flex items-center gap-2 text-[11px] font-semibold text-slate-300">
+        <input type="checkbox" checked={keepAudio} onChange={(event) => setKeepAudio(event.target.checked)} className="accent-purple-500" />
+        Keep the original sound
       </label>
 
-      <button
-        type="button"
-        onClick={handleGenerate}
-        disabled={!selection || !prompt.trim() || processing}
-        className="creator-primary mt-3 flex min-h-9 w-full items-center justify-center gap-2 text-xs font-black text-white disabled:cursor-not-allowed disabled:opacity-55"
-      >
-        {processing ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
-        {processing ? `${aiEdit.statusLabel || "Generating"}${aiEdit.progress ? ` ${Math.round(aiEdit.progress * 100)}%` : "…"}` : "Generate AI edit"}
-      </button>
+      {locked ? (
+        <Link to="/subscription"
+              className="mt-3 flex min-h-9 w-full items-center justify-center gap-2 rounded-md border border-amber-400/30 bg-amber-500/10 px-3 text-xs font-black text-amber-200 hover:border-amber-400/50">
+          <Lock size={13} /> Subscribe to edit with AI
+        </Link>
+      ) : (
+        <button type="button" onClick={generate} disabled={!canGenerate}
+                className="creator-primary mt-3 flex min-h-9 w-full items-center justify-center gap-2 text-xs font-black text-white disabled:cursor-not-allowed disabled:opacity-55">
+          {processing ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+          {processing ? `${aiEdit.statusLabel || "Editing"}${aiEdit.progress ? ` ${Math.round(aiEdit.progress * 100)}%` : "…"}` : "Edit this part"}
+        </button>
+      )}
 
       {aiEdit.status === "error" && (
-        <p className="mt-2 flex items-center gap-1.5 text-[11px] font-semibold text-rose-300">
-          <AlertTriangle size={12} /> {aiEdit.error}
+        <p className="mt-2 flex items-start gap-1.5 text-[11px] font-semibold text-rose-300">
+          <AlertTriangle size={12} className="mt-0.5 shrink-0" /> {aiEdit.error}
         </p>
       )}
       <p className="mt-2 text-[11px] font-semibold text-slate-600">
-        Cuts the current selection, sends it to your backend for AI editing, then patches the result back in automatically.
+        Takes a few minutes. The edited part replaces the selection; switch to the patched view to compare, undo to go back.
       </p>
     </div>
   );

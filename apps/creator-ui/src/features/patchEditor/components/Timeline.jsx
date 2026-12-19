@@ -7,6 +7,8 @@ import { clamp, formatTimecode } from "../utils/time.js";
 const MIN_PX_PER_SEC = 4;
 const MAX_PX_PER_SEC = 400;
 const TRACK_EDGE_PADDING_PX = 10;
+// Further than this between press and release is a drag (select), not a click (seek).
+const DRAG_TO_SELECT_PX = 4;
 
 export default function Timeline() {
   const { state, actions } = usePatchEditor();
@@ -52,10 +54,22 @@ export default function Timeline() {
     onMove(event.clientX);
   };
 
-  const handleTrackPointerDown = beginDrag((clientX) => {
-    actions.setPlaying(false);
-    actions.setCurrentTime(timeFromClientX(clientX));
-  });
+  // A click moves the playhead; a drag across the track selects that stretch (the part to fix or
+  // edit with AI), with the playhead following the pointer.
+  const dragStart = useRef(null);
+  const handleTrackPointerDown = (event) => {
+    dragStart.current = { x: event.clientX, time: timeFromClientX(event.clientX) };
+    beginDrag((clientX) => {
+      actions.setPlaying(false);
+      const time = timeFromClientX(clientX);
+      actions.setCurrentTime(time);
+      const start = dragStart.current;
+      if (start && Math.abs(clientX - start.x) > DRAG_TO_SELECT_PX) {
+        actions.setViewMode("original");
+        actions.setSelection(Math.min(start.time, time), Math.max(start.time, time));
+      }
+    })(event);
+  };
 
   const handleInDrag = beginDrag((clientX) => {
     if (!selection) return;

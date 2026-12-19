@@ -69,8 +69,9 @@ export function finishRequest(finish) {
   };
 }
 
-/** {@code showLines}: false when the lines are typed elsewhere -- the AI editor puts each on its cut. */
-export default function FilmFinishOptions({ value, onChange, disabled, showLines = true, stacked = false }) {
+/** {@code showLines}: false when the lines are typed elsewhere. {@code showCaptions}: false when the
+ * whole caption choice lives elsewhere -- the AI editor's caption card under the film. */
+export default function FilmFinishOptions({ value, onChange, disabled, showLines = true, showCaptions = true, stacked = false }) {
   const set = (patch) => onChange({ ...value, ...patch });
   const blends = value.transition !== "CUT";
 
@@ -118,7 +119,7 @@ export default function FilmFinishOptions({ value, onChange, disabled, showLines
         </p>
       </div>
 
-      <div>
+      {showCaptions && <div>
         <label className="flex items-center gap-1.5 text-[10px] font-extrabold uppercase tracking-wide text-slate-400">
           <input
             type="checkbox"
@@ -163,7 +164,7 @@ export default function FilmFinishOptions({ value, onChange, disabled, showLines
             </p>
           </div>
         )}
-      </div>
+      </div>}
     </div>
   );
 }

@@ -37,3 +37,25 @@ export function clock(seconds) {
   const rest = (tenths % 600) / 10;
   return `${minutes}:${rest.toFixed(1).padStart(4, "0")}`;
 }
+
+/** The caption burned into the film on {@code shotNumber}, or "". */
+export function burnedCaption(film, shotNumber) {
+  return film?.captions?.find((line) => line.shotNumber === shotNumber)?.text || "";
+}
+
+/** Whether the caption look, lettering or movement differs from the one the film was made with. */
+export function captionLookChanged(film, finish) {
+  if (!finish?.captionsOn) return false;
+  return (film?.captionStyle || "NONE") !== finish.captionStyle
+    || (film?.captionFont || null) !== (finish.captionFont || null)
+    || (film?.captionMotion || "LOOK") !== (finish.captionMotion || "LOOK");
+}
+
+/** Shot numbers whose typed caption is not the one burned into the film: recombine to see them. */
+export function captionsToBurn(film, finish) {
+  if (!finish) return [];
+  return finish.lines
+    .map((text, index) => ({ text: finish.captionsOn ? text.trim() : "", shotNumber: index + 1 }))
+    .filter(({ text, shotNumber }) => text !== burnedCaption(film, shotNumber))
+    .map(({ shotNumber }) => shotNumber);
+}

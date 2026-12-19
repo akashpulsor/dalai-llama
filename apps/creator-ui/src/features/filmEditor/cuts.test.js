@@ -1,7 +1,7 @@
 // Run with: node --test apps/creator-ui/src/features/filmEditor/cuts.test.js
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { changedSinceJoin, clock, cutAt, cutsOf } from "./cuts.js";
+import { burnedCaption, captionLookChanged, captionsToBurn, changedSinceJoin, clock, cutAt, cutsOf } from "./cuts.js";
 
 const film = {
   sourceVersionIds: ["v1", "v2"],
@@ -33,4 +33,15 @@ test("a shot re-cut since the join is reported, so the editor can ask to recombi
 test("clock reads minutes, seconds and tenths", () => {
   assert.equal(clock(2.6), "0:02.6");
   assert.equal(clock(65.04), "1:05.0");
+});
+
+test("captions to burn are the typed ones the film does not show yet, and a changed look shows", () => {
+  const made = { captionStyle: "REEL", captionFont: null, captionMotion: "LOOK", captions: [{ shotNumber: 1, text: "Haldi" }] };
+  const finish = { captionsOn: true, captionStyle: "REEL", captionFont: null, captionMotion: "LOOK", lines: ["Haldi", "Mehendi", ""] };
+  assert.deepEqual(captionsToBurn(made, finish), [2]);
+  assert.equal(burnedCaption(made, 1), "Haldi");
+  assert.equal(captionLookChanged(made, finish), false);
+  assert.equal(captionLookChanged(made, { ...finish, captionMotion: "POP" }), true);
+  // Turning captions off un-burns every line the film carries.
+  assert.deepEqual(captionsToBurn(made, { ...finish, captionsOn: false }), [1]);
 });

@@ -5,13 +5,13 @@ import * as thumbnailService from "../services/thumbnailService.js";
 import { canRedo, canUndo } from "../services/historyService.js";
 import { computeSegments } from "../utils/edl.js";
 import { clamp } from "../utils/time.js";
-import { extractResultVideoUrl, isCompletedJobStatus, isFailedJobStatus, jobErrorMessage, sleep } from "../utils/jobStatus.js";
+import { isCompletedJobStatus, isFailedJobStatus, jobErrorMessage, sleep } from "../utils/jobStatus.js";
 import {
   useCreateDubbingJobMutation,
   useGenerateUpscaleMutation,
-  useGeneratePatchEditAsyncMutation,
+  useRequestSectionEditMutation,
+  useLazyGetSectionEditQuery,
   useLazyGetDubbingJobQuery,
-  useLazyGetJobQuery,
 } from "../../../api/creatorEndpoints.js";
 import { initialPatchEditorState, patchEditorReducer } from "./patchEditorReducer.js";
 
@@ -30,8 +30,8 @@ function triggerBrowserDownload(url, filename) {
 
 export function PatchEditorProvider({ children }) {
   const [state, dispatch] = useReducer(patchEditorReducer, initialPatchEditorState);
-  const [triggerGeneratePatchEdit] = useGeneratePatchEditAsyncMutation();
-  const [triggerGetJob] = useLazyGetJobQuery();
+  const [triggerSectionEdit] = useRequestSectionEditMutation();
+  const [triggerGetSectionEdit] = useLazyGetSectionEditQuery();
   const [triggerCreateDubbingJob] = useCreateDubbingJobMutation();
   const [triggerGetDubbingJob] = useLazyGetDubbingJobQuery();
   const [triggerGenerateUpscale] = useGenerateUpscaleMutation();
@@ -185,80 +185,65 @@ export function PatchEditorProvider({ children }) {
     [state.selection]
   );
 
+  // Edit the selected section with Kling O3 Pro (post-production /section-edits): the selection is cut
+  // here, sent with the instruction and any reference images (@Image1..), and the edited section
+  // comes back patched over the same in/out points. Kling takes 3 to 15 seconds.
   const generateAiEdit = useCallback(
-    async ({ provider, model, prompt, negativePrompt, referenceImages, referenceVideos } = {}) => {
+    async ({ prompt, referenceImages = [], keepAudio = true, projectId } = {}) => {
       if (!state.sourceFile || !state.selection) return;
+      const { inPoint, outPoint } = state.selection;
       dispatch({ type: "AI_EDIT_START" });
       try {
-        dispatch({ type: "AI_EDIT_PROGRESS", progress: 0.05, statusLabel: "Cutting selection…" });
-        const { blob, filename } = await videoService.extractClip({
-          file: state.sourceFile,
-          start: state.selection.inPoint,
-          end: state.selection.outPoint,
-        });
-        const clipFile = new File([blob], filename, { type: "video/mp4" });
+        dispatch({ type: "AI_EDIT_PROGRESS", progress: 0.05, statusLabel: "Cutting the selection…" });
+        const { blob, filename } = await videoService.extractClip({ file: state.sourceFile, start: inPoint, end: outPoint });
+        const section = new File([blob], filename, { type: "video/mp4" });
 
-        dispatch({ type: "AI_EDIT_PROGRESS", progress: 0.15, statusLabel: `Sending to ${provider}…` });
-        // The cut selection IS the "reference video" for this edit - it becomes
-        // video_url in the provider request (see CreatorPatchEditService). Reference
-        // images are separate, optional "elements" the prompt can point at (@Element1…).
-        const job = await triggerGeneratePatchEdit({
-          file: clipFile,
-          provider,
-          model,
-          prompt,
-          negativePrompt,
-          referenceImages: referenceImages && referenceImages.length ? referenceImages : undefined,
-          referenceVideos: referenceVideos && referenceVideos.length ? referenceVideos : undefined,
-          startSeconds: state.selection.inPoint,
-          endSeconds: state.selection.outPoint,
+        dispatch({ type: "AI_EDIT_PROGRESS", progress: 0.15, statusLabel: "Sending to Kling…" });
+        const started = await triggerSectionEdit({
+          file: section, referenceImages, prompt, keepAudio, projectId,
+          startSeconds: inPoint, endSeconds: outPoint,
         }).unwrap();
+        if (!started?.editId) throw new Error("The edit was not accepted.");
 
-        const jobId = job?.jobId || job?.id;
-        if (!jobId) throw new Error("Backend did not return a job id.");
-
-        let finishedJob = null;
-        // eslint-disable-next-line no-constant-condition
-        while (true) {
+        let edit = started;
+        const startedAt = Date.now();
+        while (edit.status !== "COMPLETED") {
+          if (edit.status === "FAILED") throw new Error(edit.error || "Kling could not make this edit.");
+          // Kling has no progress figure: show time passing against its usual few minutes.
+          const elapsed = (Date.now() - startedAt) / 1000;
+          dispatch({
+            type: "AI_EDIT_PROGRESS",
+            progress: 0.2 + Math.min(0.7, elapsed / 400),
+            statusLabel: edit.status === "QUEUED" ? "Waiting its turn…" : "Kling is editing…",
+          });
           // eslint-disable-next-line no-await-in-loop
-          const polled = await triggerGetJob(jobId).unwrap();
-          const status = polled?.status;
-          if (isFailedJobStatus(status)) {
-            throw new Error(jobErrorMessage(polled) || "The AI edit job failed.");
-          }
-          if (isCompletedJobStatus(status)) {
-            finishedJob = polled;
-            break;
-          }
-          const progress = 0.25 + clamp(Number(polled?.progress) || 0, 0, 1) * 0.65;
-          dispatch({ type: "AI_EDIT_PROGRESS", progress, statusLabel: status || "Processing…" });
+          await sleep(JOB_POLL_INTERVAL_MS * 2);
           // eslint-disable-next-line no-await-in-loop
-          await sleep(JOB_POLL_INTERVAL_MS);
+          edit = await triggerGetSectionEdit(started.editId).unwrap();
         }
+        if (!edit.videoUrl) throw new Error("The edit finished but no video came back.");
 
-        const resultUrl = extractResultVideoUrl(finishedJob);
-        if (!resultUrl) throw new Error("The AI edit finished but no result video was returned.");
-
-        dispatch({ type: "AI_EDIT_PROGRESS", progress: 0.95, statusLabel: "Fetching result…" });
-        const metadata = await videoService.probeMetadata(resultUrl);
-
-        const entry = {
-          id: `patch-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-          start: state.selection.inPoint,
-          end: state.selection.outPoint,
-          replacementUrl: resultUrl,
-          replacementName: `${provider} AI edit`,
-          replacementDuration: metadata.duration,
-          createdAt: Date.now(),
-        };
-        dispatch({ type: "APPLY_REPLACEMENT", entry });
+        dispatch({ type: "AI_EDIT_PROGRESS", progress: 0.95, statusLabel: "Patching it in…" });
+        const metadata = await videoService.probeMetadata(edit.videoUrl);
+        dispatch({
+          type: "APPLY_REPLACEMENT",
+          entry: {
+            id: `patch-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+            start: inPoint,
+            end: outPoint,
+            replacementUrl: edit.videoUrl,
+            replacementName: "Kling O3 Pro edit",
+            replacementDuration: metadata.duration,
+            createdAt: Date.now(),
+          },
+        });
         dispatch({ type: "SET_VIEW_MODE", mode: "patched" });
         dispatch({ type: "AI_EDIT_SUCCESS" });
       } catch (error) {
-        dispatch({ type: "AI_EDIT_ERROR", error: error.message || "AI edit failed." });
+        dispatch({ type: "AI_EDIT_ERROR", error: error?.data?.error || error?.message || "AI edit failed." });
       }
     },
-    [state.sourceFile, state.selection, triggerGeneratePatchEdit, triggerGetJob]
+    [state.sourceFile, state.selection, triggerSectionEdit, triggerGetSectionEdit]
   );
 
   // Dub / change-language of the WHOLE current video: uploads it with a target language,

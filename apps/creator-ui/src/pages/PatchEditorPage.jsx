@@ -84,7 +84,7 @@ function PatchEditorWorkspace() {
           <p className="mt-1 max-w-2xl text-sm font-semibold text-slate-400">
             {mode === "film"
               ? "Watch the combined film with its cut points, caption any cut, choose the transition and caption movement, fix or replace a shot, then recombine."
-              : "Cut the broken section, fix it in Kling / Seedance / Veo / your tool of choice, then bring it back in and patch it into place."}
+              : "Drag across the timeline to select the part to fix, tell Kling O3 Pro what to change, and the edited part is patched into place. Or cut it out, fix it in any tool, and bring it back."}
           </p>
         </div>
         <div className="flex gap-1.5" role="tablist" aria-label="Editor mode">
@@ -137,11 +137,10 @@ function PatchEditorWorkspace() {
                 <aside className="space-y-3">
                   <VideoMetadataPanel />
                   <SelectionPanel />
-                  {/* Neither is wired to a working backend yet. Shown rather than hidden so the
-                      editor reads as complete and the creator can see what is coming. */}
-                  <ComingSoon>
-                    <AiEditPanel />
-                  </ComingSoon>
+                  {/* Kling O3 Pro edits the selected part (post-production /section-edits). Free to
+                      try everything up to the button; the button itself carries the Pro gate. */}
+                  <AiEditPanel locked={!entitlements.editsEnabled} />
+                  {/* Not wired to a working backend yet: shown so the creator sees what is coming. */}
                   <ComingSoon>
                     <DubPanel />
                   </ComingSoon>

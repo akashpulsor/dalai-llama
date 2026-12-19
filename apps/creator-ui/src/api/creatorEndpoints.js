@@ -391,29 +391,24 @@ export const creatorApi = apiSlice.injectEndpoints({
         params: { jobType, lockedIdeaId },
       }),
     }),
-    generatePatchEditAsync: builder.mutation({
-      // Model-agnostic video-to-video edit request for the AI Patch Editor.
-      // `file` is the already-cut selection clip; `provider`/`model` tell the
-      // backend which engine to route to (e.g. provider: "kling", model: "kling-o3-pro").
-      // Returns { jobId }, polled via getJob/useGetJobQuery like every other *Async mutation.
-      query: ({ file, ...fields }) => {
+    // The AI editor's "edit the selected part" (post-production-service, Kling O3 Pro). `file` is the
+    // selection, already cut in the browser; returns { editId, status }, polled with getSectionEdit
+    // until status is COMPLETED (videoUrl is the edited section) or FAILED (error says why).
+    requestSectionEdit: builder.mutation({
+      query: ({ file, referenceImages = [], prompt, keepAudio = true, startSeconds, endSeconds, projectId }) => {
         const formData = new FormData();
         formData.append("file", file);
-        Object.entries(fields || {}).forEach(([key, value]) => {
-          if (value === undefined || value === null || value === "") return;
-          if (Array.isArray(value)) {
-            // Repeated same-key parts - Spring binds this to List<MultipartFile>.
-            value.forEach((item) => formData.append(key, item));
-            return;
-          }
-          formData.append(key, value);
-        });
-        return {
-          url: "/creator/patch-editor/edits/generate-async",
-          method: "POST",
-          body: formData,
-        };
+        referenceImages.forEach((image) => formData.append("referenceImages", image));
+        formData.append("prompt", prompt);
+        formData.append("keepAudio", String(keepAudio));
+        if (startSeconds != null) formData.append("startSeconds", String(startSeconds));
+        if (endSeconds != null) formData.append("endSeconds", String(endSeconds));
+        if (projectId) formData.append("projectId", projectId);
+        return { url: platformUrl("/post-production/section-edits"), method: "POST", body: formData };
       },
+    }),
+    getSectionEdit: builder.query({
+      query: (editId) => ({ url: platformUrl(`/post-production/section-edits/${editId}`) }),
     }),
     // --- Dub / change-language (post-production-service, platform /v1/dubbing) ---
     // Upload a whole video + a target language; the backend runs the full pipeline
@@ -4816,7 +4811,8 @@ export const {
   useGetJobQuery,
   useLazyGetJobQuery,
   useGetJobsQuery,
-  useGeneratePatchEditAsyncMutation,
+  useRequestSectionEditMutation,
+  useLazyGetSectionEditQuery,
   useCreateDubbingJobMutation,
   useLazyGetDubbingJobQuery,
   useListUpscaleModelsQuery,

@@ -1,17 +1,17 @@
 // @ts-nocheck
 import React from "react";
 import { useDispatch } from "react-redux";
-import { Loader2, Play, Upload, Wrench } from "lucide-react";
+import { Captions, Loader2, Play, Upload, Wrench } from "lucide-react";
 import { showFlash } from "@dalaillama/shared-store";
 import { useUploadShotClipMutation } from "../../api/creatorEndpoints.js";
 import { clock } from "./cuts.js";
 
 /**
- * Every cut of the film, in order: where it starts, its caption (the film's line for that shot),
- * and how to fix the shot -- open its clip in the repair editor, or replace it with a fixed one.
- * A replaced clip shows in the film once it is recombined.
+ * Every cut of the film, in order: where it starts, its caption (typed in the caption card above;
+ * "Add caption" takes you there), and how to fix the shot -- edit a part of its clip in the repair
+ * editor, or replace it with a fixed one. A replaced clip shows in the film once it is recombined.
  */
-export default function CutList({ projectId, cuts, activeIndex, lines, captionsOn, disabled, onCaption, onSeek, onRepair, onReplaced }) {
+export default function CutList({ projectId, cuts, activeIndex, lines, disabled, onEditCaption, onSeek, onRepair, onReplaced }) {
   const dispatch = useDispatch();
   const [uploadClip] = useUploadShotClipMutation();
   const [uploading, setUploading] = React.useState(null);
@@ -41,19 +41,17 @@ export default function CutList({ projectId, cuts, activeIndex, lines, captionsO
             <Play size={12} /> Shot {cut.shotNumber}
             <span className="font-semibold text-slate-500">{clock(cut.startSeconds)}</span>
           </button>
-          <input
-            type="text"
-            maxLength={300}
-            disabled={disabled}
-            value={lines[cut.shotNumber - 1] || ""}
-            onChange={(event) => onCaption(cut.shotNumber - 1, event.target.value)}
-            placeholder={captionsOn ? "Caption for this shot (optional)" : "Type a caption: captions turn on"}
-            className="min-w-[12rem] flex-1 rounded-md border border-white/10 bg-black/30 px-2 py-1 text-[11px] text-slate-200 placeholder:text-slate-600 disabled:opacity-60"
-          />
+          <button type="button" onClick={() => onEditCaption(cut)} disabled={disabled}
+                  className="flex min-w-[10rem] flex-1 items-center gap-1.5 truncate rounded-md border border-dashed border-white/10 px-2 py-1 text-left text-[11px] hover:border-purple-300/40">
+            <Captions size={12} className="shrink-0 text-slate-500" />
+            {lines[cut.shotNumber - 1]?.trim()
+              ? <span className="truncate font-semibold text-slate-200">{lines[cut.shotNumber - 1]}</span>
+              : <span className="font-bold text-slate-500">Add caption</span>}
+          </button>
           {cut.clip?.videoUrl && (
             <button type="button" onClick={() => onRepair(cut)} disabled={disabled}
                     className="flex items-center gap-1 rounded-md border border-white/10 px-2 py-1 text-[10px] font-bold text-slate-300 hover:text-white">
-              <Wrench size={11} /> Repair a section
+              <Wrench size={11} /> Edit part with AI
             </button>
           )}
           <label className={`flex cursor-pointer items-center gap-1 rounded-md border border-white/10 px-2 py-1 text-[10px] font-bold text-slate-300 hover:text-white ${disabled ? "pointer-events-none opacity-50" : ""}`}>

@@ -7,9 +7,11 @@ import {
 } from "../../api/creatorEndpoints.js";
 import FilmFinishOptions from "../../components/creator/FilmFinishOptions.jsx";
 import useFilmCombine from "../../components/creator/useFilmCombine.js";
+import { CaptionSample } from "../../components/creator/CaptionLookPicker.jsx";
+import CaptionEditor from "./CaptionEditor.jsx";
 import CutList from "./CutList.jsx";
 import CutTimeline from "./CutTimeline.jsx";
-import { changedSinceJoin, cutAt, cutsOf } from "./cuts.js";
+import { burnedCaption, captionLookChanged, changedSinceJoin, cutAt, cutsOf } from "./cuts.js";
 
 /**
  * Finishing a project's combined film in the AI editor: pick the project, watch the film with its
@@ -41,12 +43,13 @@ export default function FilmEditor({ initialProjectId, onRepair }) {
     video.currentTime = seconds + 0.01;
     video.play().catch(() => {});
   };
-  const setCaption = (index, text) => {
-    const lines = [...finish.lines];
-    lines[index] = text;
-    setFinish({ ...finish, lines, captionsOn: finish.captionsOn || text.trim().length > 0 });
-  };
+  const captionEditor = React.useRef(null);
   const playable = film?.status === "COMPLETED" && film?.videoUrl;
+  // The active shot's caption drawn over the film while it differs from the one burned in, so a
+  // typed caption or a new look is seen at once, before recombining.
+  const activeLine = active && finish?.captionsOn ? (finish.lines[active.shotNumber - 1] || "").trim() : "";
+  const previewCaption = activeLine && (activeLine !== burnedCaption(film, active.shotNumber) || captionLookChanged(film, finish))
+    ? activeLine : "";
 
   return (
     <section className="creator-panel space-y-4 p-4 sm:p-5">
@@ -61,9 +64,18 @@ export default function FilmEditor({ initialProjectId, onRepair }) {
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div>
           {playable ? (
-            <video ref={videoRef} src={film.videoUrl} controls playsInline preload="metadata"
-                   onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
-                   className="mx-auto max-h-[60vh] w-full rounded-lg bg-black" aria-label="The combined film" />
+            <div className="relative">
+              <video ref={videoRef} src={film.videoUrl} controls playsInline preload="metadata"
+                     onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
+                     className="mx-auto max-h-[60vh] w-full rounded-lg bg-black" aria-label="The combined film" />
+              {previewCaption && (
+                <div className="pointer-events-none absolute inset-x-4 bottom-[18%] flex flex-col items-center gap-1 text-center">
+                  <CaptionSample key={active.shotNumber} text={previewCaption} style={finish.captionStyle} font={finish.captionFont}
+                                 motion={finish.captionMotion || "LOOK"} scale={1.25} />
+                  <span className="rounded bg-black/60 px-1.5 py-0.5 text-[9px] font-black uppercase text-amber-200">Preview · recombine to keep</span>
+                </div>
+              )}
+            </div>
           ) : (
             <div className="flex min-h-[16rem] items-center justify-center rounded-lg border border-dashed border-white/15 p-6 text-center text-sm text-slate-400">
               {film?.status === "QUEUED" || film?.status === "PROCESSING" || joining
@@ -77,8 +89,13 @@ export default function FilmEditor({ initialProjectId, onRepair }) {
             <p className="mt-2 text-[11px] text-slate-500">Cut points appear after the next combine.</p>
           )}
           {finish && cuts.length > 0 && (
+            <CaptionEditor film={film} cuts={cuts} activeIndex={active?.index ?? -1} finish={finish} setFinish={setFinish}
+                           disabled={joining} onSeek={seek} focusRef={captionEditor} />
+          )}
+          {finish && cuts.length > 0 && (
             <CutList projectId={projectId} cuts={cuts} activeIndex={active?.index ?? -1} lines={finish.lines}
-                     captionsOn={finish.captionsOn} disabled={joining} onCaption={setCaption} onSeek={seek}
+                     disabled={joining} onSeek={seek}
+                     onEditCaption={(cut) => { seek(cut.startSeconds); captionEditor.current?.edit(cut.index); }}
                      onRepair={(cut) => onRepair(cut.clip.videoUrl, `shot-${cut.shotNumber}.mp4`)}
                      onReplaced={refetchClips} />
           )}
@@ -91,7 +108,8 @@ export default function FilmEditor({ initialProjectId, onRepair }) {
               {changed.length === 1 ? "1 shot has" : `${changed.length} shots have`} a new clip since this film was combined. Recombine to see it.
             </p>
           )}
-          {finish && <FilmFinishOptions value={finish} onChange={setFinish} disabled={joining} showLines={cuts.length === 0} stacked />}
+          {finish && <FilmFinishOptions value={finish} onChange={setFinish} disabled={joining} showLines={cuts.length === 0}
+                                       showCaptions={cuts.length === 0} stacked />}
           <button type="button" onClick={combine} disabled={!ready || joining} title={disabledReason || undefined}
                   className="creator-primary flex min-h-10 w-full items-center justify-center gap-2 text-sm font-black text-white disabled:cursor-not-allowed disabled:opacity-50">
             {joining ? <Loader2 size={15} className="animate-spin" /> : <Film size={15} />}

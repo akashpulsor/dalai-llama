@@ -48,7 +48,8 @@ export function patchEditorReducer(state, action) {
         duration: action.duration,
         width: action.width,
         height: action.height,
-        selection: { inPoint: 0, outPoint: Math.min(action.duration, Math.max(action.duration * 0.2, 1)) },
+        // 5 s to start: a length Kling's AI edit accepts (3-15 s), short enough to cover one mistake.
+        selection: { inPoint: 0, outPoint: Math.min(action.duration, 5) },
       };
 
     case "SOURCE_ERROR":

@@ -50,12 +50,11 @@ export default function ProjectPickerPanel() {
   const [incompleteMessage, setIncompleteMessage] = useState(null);
   const [loadingUrl, setLoadingUrl] = useState(null);
 
-  // Only a project that finished generating video has anything to edit, so the dropdown is the
-  // creator's finished projects rather than everything they have ever started.
+  // Every project. This used to keep only status VIDEO_GENERATION_COMPLETE, but no project ever
+  // reaches that status (shots are generated and joined while it stays SHOT_LIST_READY), so the list
+  // was always empty. A project with no video yet simply shows no shots or film below.
   const projects = useMemo(
-    () => preProductionProjects
-      .filter((project) => project.status === "VIDEO_GENERATION_COMPLETE")
-      .map((project) => ({ projectId: String(project.id), title: project.name || "Creator project" })),
+    () => preProductionProjects.map((project) => ({ projectId: String(project.id), title: project.name || "Creator project" })),
     [preProductionProjects]
   );
 
@@ -211,7 +210,7 @@ export default function ProjectPickerPanel() {
           className="h-10 w-full rounded-lg border border-white/10 bg-black/40 px-2.5 text-sm font-bold text-slate-100 focus:border-purple-400/60 focus:outline-none disabled:opacity-60"
         >
           <option value="" className="bg-slate-950 text-slate-100">
-            {projectsLoading ? "Loading projects…" : projects.length ? "Select a project…" : "No projects with finished video yet"}
+            {projectsLoading ? "Loading projects…" : projects.length ? "Select a project…" : "No projects yet"}
           </option>
           {projects.map((project) => (
             <option key={project.projectId} value={project.projectId} className="bg-slate-950 text-slate-100">
