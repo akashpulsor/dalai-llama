@@ -528,7 +528,7 @@ function PhotosTab({ inv, reload, run, busy, save }) {
   );
 }
 
-function GuestsTab({ inv, reload, run, busy, seeAs }) {
+function GuestsTab({ inv, reload, run, busy, seeAs, pricing }) {
   const client = useClient();
   const [guests, setGuests] = useState([]);
   const [group, setGroup] = useState({ name: "", eventIds: [] });
@@ -588,7 +588,7 @@ function GuestsTab({ inv, reload, run, busy, seeAs }) {
       <div className="st-toolbar"><b>{guests.length} guests</b><button className="st-link" onClick={download}>Download CSV</button></div>
       {inv.status !== "PUBLISHED" && guests.length > 0 && <p className="st-muted">Each guest gets a personal link once you publish.</p>}
       {inv.plan !== "GUESTS" && (
-        <div className="st-card st-upsell"><b>Personal cards come with the guest tool ({rupees(299900)} plan)</b>
+        <div className="st-card st-upsell"><b>Personal cards come with the guest tool{pricing?.plansPaise?.GUESTS ? ` (${rupees(pricing.plansPaise.GUESTS)} plan)` : ""}</b>
           <p className="st-muted">Each guest gets their own card with their name and only their functions, sent from here on WhatsApp, and you see who opened and replied. {inv.plan === "LINK" ? "Add it from the Publish tab." : "Choose it when you publish."} You can build the list now, and tap "See their card" to see what each guest will get.</p></div>
       )}
       {inv.status === "PUBLISHED" && inv.plan === "GUESTS" && guests.length > 0 && (
