@@ -36,6 +36,14 @@ export function PatchEditorProvider({ children }) {
   const [triggerGetDubbingJob] = useLazyGetDubbingJobQuery();
   const [triggerGenerateUpscale] = useGenerateUpscaleMutation();
   const thumbnailRunId = useRef(0);
+  // A hosted video plays straight from its URL; its bytes, which cutting and exporting need, are
+  // fetched behind the player. sourceLoadId drops a download that a newer video has replaced.
+  const sourceLoadId = useRef(0);
+  const pendingFile = useRef(null);
+  const sourceFile = useCallback(
+    async () => state.sourceFile || (pendingFile.current ? pendingFile.current : null),
+    [state.sourceFile]
+  );
 
   useEffect(() => {
     if (state.status !== "ready" || !state.sourceFile || !state.duration) return undefined;
@@ -77,6 +85,8 @@ export function PatchEditorProvider({ children }) {
   );
 
   const readSource = useCallback(async (file, hostedUrl = null) => {
+    sourceLoadId.current += 1;
+    pendingFile.current = null;
     dispatch({ type: "SOURCE_LOADING" });
     try {
       const metadata = await videoService.probeMetadata(file);
@@ -101,24 +111,39 @@ export function PatchEditorProvider({ children }) {
 
   const loadSource = readSource;
 
-  // Pulls in an asset generated elsewhere in the app (e.g. the combined final
-  // video from the Video page) so it lands in the editor as a normal `File`,
-  // same as a manual upload — extractClip/exportVideo both key off `file.name`.
+  // Opens a video generated elsewhere in the app (a shot, the combined film). It streams from its
+  // URL at once, as the film tab does; the File that extractClip/exportVideo need (they key off
+  // `file.name`) downloads in the background and is awaited only by the action that needs it.
   const loadSourceFromUrl = useCallback(
     async (assetUrl, assetName) => {
+      const loadId = ++sourceLoadId.current;
       dispatch({ type: "SOURCE_LOADING" });
+      const name = assetName || assetUrl.split("/").pop()?.split("?")[0] || "video.mp4";
+      const download = fetch(assetUrl)
+        .then((response) => {
+          if (!response.ok) throw new Error(`Could not fetch the video (${response.status}).`);
+          return response.blob();
+        })
+        .then((blob) => new File([blob], name, { type: blob.type || "video/mp4" }));
+      pendingFile.current = download;
       try {
-        const response = await fetch(assetUrl);
-        if (!response.ok) throw new Error(`Could not fetch the video (${response.status}).`);
-        const blob = await response.blob();
-        const name = assetName || assetUrl.split("/").pop()?.split("?")[0] || "video.mp4";
-        const file = new File([blob], name, { type: blob.type || "video/mp4" });
-        await readSource(file, assetUrl);
+        const metadata = await videoService.probeMetadata(assetUrl);
+        if (sourceLoadId.current !== loadId) return;
+        if (!metadata.duration || !Number.isFinite(metadata.duration)) throw new Error("Could not determine video duration.");
+        dispatch({
+          type: "SOURCE_READY", file: null, url: assetUrl, hostedUrl: assetUrl, name,
+          duration: metadata.duration, width: metadata.width, height: metadata.height,
+        });
       } catch (error) {
+        if (sourceLoadId.current !== loadId) return;
         dispatch({ type: "SOURCE_ERROR", error: error.message || "Could not load this video." });
+        return;
       }
+      download
+        .then((file) => { if (sourceLoadId.current === loadId) dispatch({ type: "SOURCE_FILE_READY", file }); })
+        .catch(() => {});
     },
-    [readSource]
+    []
   );
 
   const setSelection = useCallback(
@@ -144,11 +169,13 @@ export function PatchEditorProvider({ children }) {
   const setViewMode = useCallback((mode) => dispatch({ type: "SET_VIEW_MODE", mode }), []);
 
   const downloadClip = useCallback(async () => {
-    if (!state.sourceFile || !state.selection) return;
+    if (!state.selection) return;
     dispatch({ type: "EXTRACTION_START" });
     try {
+      const file = await sourceFile();
+      if (!file) throw new Error("The video has not loaded.");
       const { url, filename } = await videoService.extractClip({
-        file: state.sourceFile,
+        file,
         start: state.selection.inPoint,
         end: state.selection.outPoint,
         onProgress: (progress) => dispatch({ type: "EXTRACTION_PROGRESS", progress }),
@@ -159,7 +186,7 @@ export function PatchEditorProvider({ children }) {
       dispatch({ type: "EXTRACTION_ERROR", error: error.message || "Could not extract the clip." });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.sourceFile, state.selection]);
+  }, [sourceFile, state.selection]);
 
   const uploadReplacement = useCallback(
     async (file) => {
@@ -190,12 +217,14 @@ export function PatchEditorProvider({ children }) {
   // comes back patched over the same in/out points. Kling takes 3 to 15 seconds.
   const generateAiEdit = useCallback(
     async ({ prompt, referenceImages = [], keepAudio = true, projectId } = {}) => {
-      if (!state.sourceFile || !state.selection) return;
+      if (!state.selection) return;
       const { inPoint, outPoint } = state.selection;
       dispatch({ type: "AI_EDIT_START" });
       try {
         dispatch({ type: "AI_EDIT_PROGRESS", progress: 0.05, statusLabel: "Cutting the selection…" });
-        const { blob, filename } = await videoService.extractClip({ file: state.sourceFile, start: inPoint, end: outPoint });
+        const file = await sourceFile();
+        if (!file) throw new Error("The video has not loaded.");
+        const { blob, filename } = await videoService.extractClip({ file, start: inPoint, end: outPoint });
         const section = new File([blob], filename, { type: "video/mp4" });
 
         dispatch({ type: "AI_EDIT_PROGRESS", progress: 0.15, statusLabel: "Sending to Kling…" });
@@ -243,7 +272,7 @@ export function PatchEditorProvider({ children }) {
         dispatch({ type: "AI_EDIT_ERROR", error: error?.data?.error || error?.message || "AI edit failed." });
       }
     },
-    [state.sourceFile, state.selection, triggerSectionEdit, triggerGetSectionEdit]
+    [sourceFile, state.selection, triggerSectionEdit, triggerGetSectionEdit]
   );
 
   // Dub / change-language of the WHOLE current video: uploads it with a target language,
@@ -251,11 +280,13 @@ export function PatchEditorProvider({ children }) {
   // re-muxes, then the dubbed result is loaded back in as a fresh source on the timeline.
   const dubVideo = useCallback(
     async (targetLanguage) => {
-      if (!state.sourceFile || !targetLanguage || state.dub.status === "processing") return;
+      if (!targetLanguage || state.dub.status === "processing") return;
       dispatch({ type: "DUB_START", targetLanguage });
       try {
         dispatch({ type: "DUB_PROGRESS", progress: 0.1, statusLabel: "Uploading video…" });
-        const job = await triggerCreateDubbingJob({ file: state.sourceFile, targetLanguage }).unwrap();
+        const file = await sourceFile();
+        if (!file) throw new Error("The video has not loaded.");
+        const job = await triggerCreateDubbingJob({ file, targetLanguage }).unwrap();
         const jobId = job?.jobId || job?.id;
         if (!jobId) throw new Error("Backend did not return a job id.");
 
@@ -289,7 +320,7 @@ export function PatchEditorProvider({ children }) {
         dispatch({ type: "DUB_ERROR", error: error.message || "Dubbing failed." });
       }
     },
-    [state.sourceFile, state.dub.status, triggerCreateDubbingJob, triggerGetDubbingJob, loadSourceFromUrl]
+    [sourceFile, state.dub.status, triggerCreateDubbingJob, triggerGetDubbingJob, loadSourceFromUrl]
   );
 
   // Upscale the WHOLE current video through a chosen model. Unlike dub/AI-edit, post-production's
@@ -339,12 +370,14 @@ export function PatchEditorProvider({ children }) {
   const redo = useCallback(() => dispatch({ type: "REDO" }), []);
 
   const exportFinal = useCallback(async () => {
-    if (!state.sourceFile) return;
+    if (state.status !== "ready") return;
     const { segments } = computeSegments(state.duration, state.history.present);
     dispatch({ type: "EXPORT_START" });
     try {
+      const file = await sourceFile();
+      if (!file) throw new Error("The video has not loaded.");
       const { url, filename } = await videoService.exportVideo({
-        file: state.sourceFile,
+        file,
         duration: state.duration,
         segments,
         onProgress: (progress) => dispatch({ type: "EXPORT_PROGRESS", progress }),
@@ -355,7 +388,7 @@ export function PatchEditorProvider({ children }) {
       dispatch({ type: "EXPORT_ERROR", error: error.message || "Export failed." });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.sourceFile, state.duration, state.history.present]);
+  }, [sourceFile, state.status, state.duration, state.history.present]);
 
   const reset = useCallback(() => dispatch({ type: "RESET" }), []);
 

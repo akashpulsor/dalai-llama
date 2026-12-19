@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { buildVoiceTimeline } from "./voiceTimeline.js";
-import { isSoundLayerPending, msToSeconds, placeSoundLayers, secondsToMs } from "./soundLayers.js";
+import { estimateSpokenSeconds, isSoundLayerPending, msToSeconds, placeSoundLayers, secondsToMs, shotPlacement, soundFit } from "./soundLayers.js";
 
 const shots = [
   { id: "a", shotNumber: 1, screenplaySceneId: "s1", durationSeconds: 4 },
@@ -50,4 +50,25 @@ test("start times read and parse as seconds", () => {
   assert.equal(secondsToMs("2.25"), 2250);
   assert.equal(secondsToMs("-1"), null);
   assert.equal(secondsToMs("abc"), null);
+});
+
+test("a typed line's length is estimated before it is spoken", () => {
+  assert.equal(estimateSpokenSeconds(""), 0);
+  assert.equal(estimateSpokenSeconds("Maa aaj main bahut khush hoon"), 2.8);
+});
+
+test("sound running past the film's end is an error with the room left; into the next shot is a note", () => {
+  const film = { durationSeconds: 20, cuts: [{ shotId: "a", startSeconds: 0, endSeconds: 8 }, { shotId: "b", startSeconds: 8, endSeconds: 20 }] };
+  const last = shotPlacement(film, { id: "b" });
+  assert.deepEqual(last, { shotStart: 8, shotEnd: 20, filmSeconds: 20 });
+  const over = soundFit(last, 2, 30);
+  assert.equal(over.level, "error");
+  assert.equal(over.room, 10);
+  assert.match(over.message, /Shorten it to 10 s/);
+  assert.equal(soundFit(last, 2, 5), null);
+  assert.equal(soundFit(shotPlacement(film, { id: "a" }), 6, 4).level, "note");
+  // No film yet: judged against the shot alone.
+  const alone = shotPlacement(null, { id: "a", durationSeconds: 5 });
+  assert.equal(soundFit(alone, 1, 6).level, "error");
+  assert.equal(soundFit(alone, 1, 0), null);
 });

@@ -33,10 +33,10 @@ export const TRANSITIONS = [
 
 /** The finish a new film starts from: soft joins, no captions -- or the last film's choices. */
 export function initialFinish(film, shotCount) {
-  const lines = Array.from({ length: shotCount }, (_, index) => {
-    const saved = film?.captions?.find((line) => line.shotNumber === index + 1);
-    return saved?.text || "";
-  });
+  const saved = Array.from({ length: shotCount }, (_, index) => film?.captions?.find((line) => line.shotNumber === index + 1));
+  const lines = saved.map((line) => line?.text || "");
+  // Each shot's caption may have its own look and lettering; null follows the film's.
+  const looks = saved.map((line) => ({ style: line?.style || null, font: line?.font || null }));
   return {
     // Films from before finishing existed report CUT, so a cut is not carried forward -- soft
     // joins are the better start for generated shots.
@@ -47,6 +47,7 @@ export function initialFinish(film, shotCount) {
     captionFont: film?.captionFont || null,
     captionMotion: film?.captionMotion || "LOOK",
     lines,
+    looks,
   };
 }
 
@@ -54,7 +55,12 @@ export function initialFinish(film, shotCount) {
 export function finishRequest(finish) {
   const captions = finish.captionsOn
     ? finish.lines
-      .map((text, index) => ({ text: text.trim(), shotNumber: index + 1 }))
+      .map((text, index) => ({
+        text: text.trim(),
+        shotNumber: index + 1,
+        style: finish.looks?.[index]?.style || null,
+        font: finish.looks?.[index]?.font || null,
+      }))
       .filter((line) => line.text)
     : [];
   // The look is sent whenever captions are on, even with no lines typed: dialogue captions set to

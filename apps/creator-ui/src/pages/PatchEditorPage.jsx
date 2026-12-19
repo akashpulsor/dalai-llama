@@ -25,7 +25,7 @@ const FRAME_STEP = 1 / 30;
 function PatchEditorWorkspace() {
   const { state, actions } = usePatchEditor();
   const location = useLocation();
-  const hasVideo = state.status === "ready" && state.sourceFile;
+  const hasVideo = state.status === "ready" && !!state.sourceUrl;
   // Finishing a project's combined film, or repairing a section of one video. A video handed over
   // (assetUrl) opens repair; everything else -- the sidebar, "Edit in AI editor" -- opens the film.
   const [mode, setMode] = useState(location.state?.assetUrl ? "repair" : "film");

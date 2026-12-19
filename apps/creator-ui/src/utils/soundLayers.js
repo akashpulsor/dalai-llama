@@ -29,3 +29,56 @@ export function secondsToMs(text) {
   const value = Number(String(text).trim());
   return Number.isFinite(value) && value >= 0 ? Math.round(value * 1000) : null;
 }
+
+// A voice speaks about 2.5 words a second (150 a minute) -- slower when emotional, so this errs short.
+const SPOKEN_WORDS_PER_SECOND = 2.5;
+
+/** About how long a typed line takes to say, before it is generated; 0 for no words. */
+export function estimateSpokenSeconds(text = "") {
+  const words = String(text).trim().split(/\s+/).filter(Boolean).length;
+  return words ? Math.round((words / SPOKEN_WORDS_PER_SECOND + 0.4) * 10) / 10 : 0;
+}
+
+/** Where a shot sits in the film -- its cut in the latest film -- or, before there is a film, just
+ * the shot itself (filmSeconds null). */
+export function shotPlacement(film, shot) {
+  const cut = (film?.cuts || []).find((candidate) => candidate.shotId === shot?.id);
+  const filmSeconds = Number(film?.durationSeconds) || null;
+  if (cut && filmSeconds) return { shotStart: cut.startSeconds, shotEnd: cut.endSeconds, filmSeconds };
+  return { shotStart: 0, shotEnd: Number(shot?.durationSeconds) || null, filmSeconds: null };
+}
+
+const s = (seconds) => `${Math.round(seconds * 10) / 10} s`;
+
+/**
+ * Whether a sound starting {@code offsetSeconds} into its shot and lasting {@code seconds} fits.
+ * The render cuts anything past the end of the film, so running past it is an error; a sound
+ * running on past its own shot (into the next) is only a note -- often what is wanted.
+ * Returns null when it fits or the length is not known yet.
+ */
+export function soundFit({ shotStart = 0, shotEnd = null, filmSeconds = null }, offsetSeconds, seconds) {
+  if (!(seconds > 0) || !Number.isFinite(offsetSeconds)) return null;
+  const start = shotStart + offsetSeconds;
+  const end = start + seconds;
+  if (filmSeconds && end > filmSeconds + 0.05) {
+    const room = Math.max(0, filmSeconds - start);
+    return {
+      level: "error",
+      overBy: end - filmSeconds,
+      room,
+      message: `${s(seconds)} long but only ${s(room)} of film is left from where it starts — the last ${s(end - filmSeconds)} will be cut off. `
+        + `Shorten it${room > 0 ? ` to ${s(room)}` : ""} or start it earlier.`,
+    };
+  }
+  if (shotEnd && end > shotEnd + 0.05) {
+    return {
+      level: filmSeconds ? "note" : "error",
+      overBy: end - shotEnd,
+      room: Math.max(0, shotEnd - start),
+      message: filmSeconds
+        ? `${s(seconds)} long: it carries ${s(end - shotEnd)} into the next shot.`
+        : `${s(seconds)} long but this shot has only ${s(Math.max(0, shotEnd - start))} from where it starts. Combine the film to check it against the whole film.`,
+    };
+  }
+  return null;
+}

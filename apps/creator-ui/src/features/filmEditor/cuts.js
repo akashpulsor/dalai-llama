@@ -43,6 +43,12 @@ export function burnedCaption(film, shotNumber) {
   return film?.captions?.find((line) => line.shotNumber === shotNumber)?.text || "";
 }
 
+/** The look a shot's caption is shown in: its own, else the film's. */
+export function lineLook(finish, index) {
+  const own = finish?.looks?.[index] || {};
+  return { style: own.style || finish?.captionStyle || "REEL", font: own.font || finish?.captionFont || null, own: !!(own.style || own.font) };
+}
+
 /** Whether the caption look, lettering or movement differs from the one the film was made with. */
 export function captionLookChanged(film, finish) {
   if (!finish?.captionsOn) return false;
@@ -55,7 +61,11 @@ export function captionLookChanged(film, finish) {
 export function captionsToBurn(film, finish) {
   if (!finish) return [];
   return finish.lines
-    .map((text, index) => ({ text: finish.captionsOn ? text.trim() : "", shotNumber: index + 1 }))
-    .filter(({ text, shotNumber }) => text !== burnedCaption(film, shotNumber))
+    .map((text, index) => ({ text: finish.captionsOn ? text.trim() : "", shotNumber: index + 1, look: finish.looks?.[index] || {} }))
+    .filter(({ text, shotNumber, look }) => {
+      const burned = film?.captions?.find((line) => line.shotNumber === shotNumber);
+      return text !== (burned?.text || "")
+        || (text && ((look.style || null) !== (burned?.style || null) || (look.font || null) !== (burned?.font || null)));
+    })
     .map(({ shotNumber }) => shotNumber);
 }

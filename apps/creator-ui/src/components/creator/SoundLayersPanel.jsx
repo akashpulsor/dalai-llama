@@ -1,17 +1,18 @@
 // @ts-nocheck
 import React from "react";
 import { useDispatch } from "react-redux";
-import { Bell, Captions, Loader2, MessageSquareText, Music, Sparkles, Trash2, Upload } from "lucide-react";
+import { AlertTriangle, Bell, Captions, Info, Loader2, MessageSquareText, Music, Sparkles, Trash2, Upload } from "lucide-react";
 import { showFlash } from "@dalaillama/shared-store";
 import {
   useDeleteSoundLayerMutation,
   useGenerateSoundLayerMutation,
+  useGetLatestFilmQuery,
   useListBuiltinVoicesQuery,
   useListSoundLayersQuery,
   useUpdateSoundLayerMutation,
   useUploadSoundLayerMutation,
 } from "../../api/creatorEndpoints.js";
-import { isSoundLayerPending, msToSeconds, secondsToMs } from "../../utils/soundLayers.js";
+import { estimateSpokenSeconds, isSoundLayerPending, msToSeconds, secondsToMs, shotPlacement, soundFit } from "../../utils/soundLayers.js";
 import { EMOTIONS } from "../../utils/captionLooks.js";
 import BuiltinVoicePicker from "./BuiltinVoicePicker.jsx";
 import CaptionLookPicker from "./CaptionLookPicker.jsx";
@@ -48,6 +49,11 @@ export default function SoundLayersPanel({ projectId, shot }) {
   const [lengthSeconds, setLengthSeconds] = React.useState(shot.durationSeconds || "");
   const fileRef = React.useRef(null);
   const busy = generating || uploading;
+  // Checked against the film before anything is made: the render cuts sound past the film's end.
+  const { data: film } = useGetLatestFilmQuery(projectId, { skip: !projectId });
+  const placement = shotPlacement(film, shot);
+  const draftSeconds = kind === "DIALOGUE" ? estimateSpokenSeconds(prompt) : kind === "MUSIC" ? Number(lengthSeconds) : 0;
+  const draftFit = soundFit(placement, Number(startAt), draftSeconds);
 
   const flashError = (error, fallback) =>
     dispatch(showFlash({ message: error?.data?.message || fallback, type: "error" }));
@@ -149,6 +155,9 @@ export default function SoundLayersPanel({ projectId, shot }) {
                     <span className="text-[10px] text-slate-500">{Number(layer.durationSeconds).toFixed(1)}s long</span>
                   )}
                 </div>
+                {layer.included && (
+                  <FitNote fit={soundFit(placement, (layer.offsetMs || 0) / 1000, Number(layer.durationSeconds))} />
+                )}
                 {layer.kind === "DIALOGUE" && layer.prompt && (
                   <LayerCaption layer={layer} onPatch={(change) => patch(layer, change)} />
                 )}
@@ -197,7 +206,7 @@ export default function SoundLayersPanel({ projectId, shot }) {
             title={dialogue && !voice ? "Choose a voice first" : undefined}
             className="flex items-center gap-1 rounded-md border border-purple-400/40 bg-purple-500/15 px-2.5 py-1 text-[10px] font-bold text-purple-100 disabled:opacity-50">
             {generating ? <Loader2 size={11} className="animate-spin" /> : <Sparkles size={11} />}
-            {generating ? "Generating…" : dialogue ? "Speak" : "Generate"}
+            {generating ? "Generating…" : `${dialogue ? "Speak" : "Generate"}${draftFit?.level === "error" ? " anyway" : ""}`}
           </button>
           <input ref={fileRef} type="file" accept="audio/*" className="hidden" onChange={(e) => handleUpload(e.target.files?.[0])} />
           <button type="button" disabled={busy} onClick={() => fileRef.current?.click()}
@@ -207,6 +216,16 @@ export default function SoundLayersPanel({ projectId, shot }) {
             Upload
           </button>
         </div>
+        {dialogue && draftSeconds > 0 && !draftFit && (
+          <p className="text-[10px] text-slate-500">About {draftSeconds} s to say — fits.</p>
+        )}
+        <FitNote fit={draftFit} prefix={dialogue ? "This line is about" : "This music is"}
+                 onFix={kind === "MUSIC" && draftFit?.room >= 1 ? () => setLengthSeconds(String(Math.floor(draftFit.room * 10) / 10)) : null} />
+        {placement.filmSeconds && (
+          <p className="text-[10px] text-slate-600">
+            This shot plays {placement.shotStart.toFixed(1)}–{placement.shotEnd.toFixed(1)} s of a {placement.filmSeconds.toFixed(1)} s film. Starts at is counted from the shot's start.
+          </p>
+        )}
       </div>
     </div>
   );
@@ -277,5 +296,26 @@ function LayerNumber({ label, value, onChange, onCommit }) {
         className="creator-input w-14 px-1.5 py-0.5 text-[11px]"
       />
     </label>
+  );
+}
+
+/** Says, before rendering, that a sound will be cut off at the film's end (or, as a note, that it
+ * runs on into the next shot). {@code onFix} offers to shorten it to the room left. */
+function FitNote({ fit, prefix = "It is", onFix }) {
+  if (!fit) return null;
+  const error = fit.level === "error";
+  return (
+    <p className={`mt-1 flex items-start gap-1.5 rounded px-2 py-1 text-[10px] font-semibold ${
+      error ? "border border-red-400/30 bg-red-500/10 text-red-200" : "text-sky-200/80"}`}>
+      {error ? <AlertTriangle size={11} className="mt-px shrink-0" /> : <Info size={11} className="mt-px shrink-0" />}
+      <span>
+        {prefix} {fit.message}
+        {onFix && (
+          <button type="button" onClick={onFix} className="ml-1.5 font-black text-red-100 underline underline-offset-2">
+            Fit it ({Math.floor(fit.room * 10) / 10} s)
+          </button>
+        )}
+      </span>
+    </p>
   );
 }

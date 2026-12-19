@@ -88,7 +88,7 @@ export default function Toolbar() {
         <button
           type="button"
           onClick={actions.exportFinal}
-          disabled={!state.sourceFile || exporting}
+          disabled={state.status !== "ready" || exporting}
           className="flex min-h-9 items-center gap-1.5 rounded-lg bg-emerald-500 px-3 text-xs font-black text-slate-950 transition hover:bg-emerald-400 disabled:cursor-not-allowed disabled:opacity-50"
         >
           {exporting ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}

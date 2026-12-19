@@ -52,6 +52,10 @@ export function patchEditorReducer(state, action) {
         selection: { inPoint: 0, outPoint: Math.min(action.duration, 5) },
       };
 
+    // A hosted video's bytes, arriving after it is already playing from its URL.
+    case "SOURCE_FILE_READY":
+      return state.status === "ready" ? { ...state, sourceFile: action.file } : state;
+
     case "SOURCE_ERROR":
       return { ...initialPatchEditorState, status: "error", error: action.error };
 

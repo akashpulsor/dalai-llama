@@ -1,7 +1,7 @@
 // Run with: node --test apps/creator-ui/src/features/filmEditor/cuts.test.js
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { burnedCaption, captionLookChanged, captionsToBurn, changedSinceJoin, clock, cutAt, cutsOf } from "./cuts.js";
+import { burnedCaption, captionLookChanged, captionsToBurn, changedSinceJoin, clock, cutAt, cutsOf, lineLook } from "./cuts.js";
 
 const film = {
   sourceVersionIds: ["v1", "v2"],
@@ -44,4 +44,13 @@ test("captions to burn are the typed ones the film does not show yet, and a chan
   assert.equal(captionLookChanged(made, { ...finish, captionMotion: "POP" }), true);
   // Turning captions off un-burns every line the film carries.
   assert.deepEqual(captionsToBurn(made, { ...finish, captionsOn: false }), [1]);
+});
+
+test("a shot's caption can have its own look; changing it marks the shot to burn again", () => {
+  const made = { captionStyle: "REEL", captions: [{ shotNumber: 1, text: "Haldi", style: null, font: null }] };
+  const finish = { captionsOn: true, captionStyle: "REEL", captionFont: null, lines: ["Haldi"], looks: [{ style: "ELEGANT", font: "GREAT_VIBES" }] };
+  assert.deepEqual(lineLook(finish, 0), { style: "ELEGANT", font: "GREAT_VIBES", own: true });
+  assert.deepEqual(lineLook({ ...finish, looks: [] }, 0), { style: "REEL", font: null, own: false });
+  assert.deepEqual(captionsToBurn(made, finish), [1]);
+  assert.deepEqual(captionsToBurn(made, { ...finish, looks: [{ style: null, font: null }] }), []);
 });

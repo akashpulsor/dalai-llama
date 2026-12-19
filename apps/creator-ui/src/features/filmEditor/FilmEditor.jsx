@@ -11,7 +11,7 @@ import { CaptionSample } from "../../components/creator/CaptionLookPicker.jsx";
 import CaptionEditor from "./CaptionEditor.jsx";
 import CutList from "./CutList.jsx";
 import CutTimeline from "./CutTimeline.jsx";
-import { burnedCaption, captionLookChanged, changedSinceJoin, cutAt, cutsOf } from "./cuts.js";
+import { captionsToBurn, captionLookChanged, changedSinceJoin, cutAt, cutsOf, lineLook } from "./cuts.js";
 
 /**
  * Finishing a project's combined film in the AI editor: pick the project, watch the film with its
@@ -48,8 +48,13 @@ export default function FilmEditor({ initialProjectId, onRepair }) {
   // The active shot's caption drawn over the film while it differs from the one burned in, so a
   // typed caption or a new look is seen at once, before recombining.
   const activeLine = active && finish?.captionsOn ? (finish.lines[active.shotNumber - 1] || "").trim() : "";
-  const previewCaption = activeLine && (activeLine !== burnedCaption(film, active.shotNumber) || captionLookChanged(film, finish))
+  const previewCaption = activeLine && (captionsToBurn(film, finish).includes(active.shotNumber) || captionLookChanged(film, finish))
     ? activeLine : "";
+  const previewLook = active && finish ? lineLook(finish, active.shotNumber - 1) : null;
+  // The player takes the film's own shape (9:16, 1:1, 16:9...) so a vertical film is not lost in a
+  // wide black box, and the caption preview sits on the picture rather than the bars.
+  const [shape, setShape] = React.useState(null);
+  React.useEffect(() => { setShape(null); }, [film?.videoUrl]);
 
   return (
     <section className="creator-panel space-y-4 p-4 sm:p-5">
@@ -64,13 +69,19 @@ export default function FilmEditor({ initialProjectId, onRepair }) {
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div>
           {playable ? (
-            <div className="relative">
+            <div className="relative mx-auto overflow-hidden rounded-lg bg-black"
+                 style={{ aspectRatio: shape ? `${shape.width} / ${shape.height}` : "16 / 9",
+                          width: `min(100%, calc(62vh * ${shape ? shape.width / shape.height : 16 / 9}))` }}>
               <video ref={videoRef} src={film.videoUrl} controls playsInline preload="metadata"
+                     onLoadedMetadata={(event) => {
+                       const { videoWidth: width, videoHeight: height } = event.currentTarget;
+                       if (width && height) setShape({ width, height });
+                     }}
                      onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
-                     className="mx-auto max-h-[60vh] w-full rounded-lg bg-black" aria-label="The combined film" />
+                     className="h-full w-full object-contain" aria-label="The combined film" />
               {previewCaption && (
                 <div className="pointer-events-none absolute inset-x-4 bottom-[18%] flex flex-col items-center gap-1 text-center">
-                  <CaptionSample key={active.shotNumber} text={previewCaption} style={finish.captionStyle} font={finish.captionFont}
+                  <CaptionSample key={active.shotNumber} text={previewCaption} style={previewLook.style} font={previewLook.font}
                                  motion={finish.captionMotion || "LOOK"} scale={1.25} />
                   <span className="rounded bg-black/60 px-1.5 py-0.5 text-[9px] font-black uppercase text-amber-200">Preview · recombine to keep</span>
                 </div>
@@ -89,7 +100,7 @@ export default function FilmEditor({ initialProjectId, onRepair }) {
             <p className="mt-2 text-[11px] text-slate-500">Cut points appear after the next combine.</p>
           )}
           {finish && cuts.length > 0 && (
-            <CaptionEditor film={film} cuts={cuts} activeIndex={active?.index ?? -1} finish={finish} setFinish={setFinish}
+            <CaptionEditor projectId={projectId} film={film} cuts={cuts} activeIndex={active?.index ?? -1} finish={finish} setFinish={setFinish}
                            disabled={joining} onSeek={seek} focusRef={captionEditor} />
           )}
           {finish && cuts.length > 0 && (
