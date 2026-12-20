@@ -35,8 +35,11 @@ export const TRANSITIONS = [
 export function initialFinish(film, shotCount) {
   const saved = Array.from({ length: shotCount }, (_, index) => film?.captions?.find((line) => line.shotNumber === index + 1));
   const lines = saved.map((line) => line?.text || "");
-  // Each shot's caption may have its own look and lettering; null follows the film's.
-  const looks = saved.map((line) => ({ style: line?.style || null, font: line?.font || null }));
+  // Each shot's caption may have its own look, lettering, place and size; null follows the film's
+  // look and lettering, and the look's own place and size.
+  const looks = saved.map((line) => ({
+    style: line?.style || null, font: line?.font || null, position: line?.position || null, size: line?.size || null,
+  }));
   return {
     // Films from before finishing existed report CUT, so a cut is not carried forward -- soft
     // joins are the better start for generated shots.
@@ -60,6 +63,8 @@ export function finishRequest(finish) {
         shotNumber: index + 1,
         style: finish.looks?.[index]?.style || null,
         font: finish.looks?.[index]?.font || null,
+        position: finish.looks?.[index]?.position || null,
+        size: finish.looks?.[index]?.size || null,
       }))
       .filter((line) => line.text)
     : [];

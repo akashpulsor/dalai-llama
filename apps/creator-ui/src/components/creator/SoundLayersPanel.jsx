@@ -12,7 +12,7 @@ import {
   useUpdateSoundLayerMutation,
   useUploadSoundLayerMutation,
 } from "../../api/creatorEndpoints.js";
-import { estimateSpokenSeconds, isSoundLayerPending, msToSeconds, secondsToMs, shotPlacement, soundFit } from "../../utils/soundLayers.js";
+import { captionWords, estimateSpokenSeconds, insertCue, isSoundLayerPending, SPOKEN_CUES, msToSeconds, secondsToMs, shotPlacement, soundFit } from "../../utils/soundLayers.js";
 import { EMOTIONS } from "../../utils/captionLooks.js";
 import BuiltinVoicePicker from "./BuiltinVoicePicker.jsx";
 import CaptionLookPicker from "./CaptionLookPicker.jsx";
@@ -48,6 +48,13 @@ export default function SoundLayersPanel({ projectId, shot }) {
   const [startAt, setStartAt] = React.useState("0");
   const [lengthSeconds, setLengthSeconds] = React.useState(shot.durationSeconds || "");
   const fileRef = React.useRef(null);
+  const promptRef = React.useRef(null);
+  const addCue = (cue) => {
+    const input = promptRef.current;
+    const next = insertCue(prompt, cue, input?.selectionStart ?? prompt.length);
+    setPrompt(next.text);
+    requestAnimationFrame(() => { input?.focus(); input?.setSelectionRange(next.cursor, next.cursor); });
+  };
   const busy = generating || uploading;
   // Checked against the film before anything is made: the render cuts sound past the film's end.
   const { data: film } = useGetLatestFilmQuery(projectId, { skip: !projectId });
@@ -194,13 +201,28 @@ export default function SoundLayersPanel({ projectId, shot }) {
               <Captions size={11} /> Caption this line while it is spoken
             </label>
             {caption.on && (
-              <CaptionLookPicker inherit style={caption.style} font={caption.font} sample={prompt.trim() || "Maa, aaj main bahut khush hoon"}
+              <CaptionLookPicker inherit style={caption.style} font={caption.font} sample={captionWords(prompt) || "Maa, aaj main bahut khush hoon"}
                 onChange={({ style, font }) => setCaption({ ...caption, style, font })} />
             )}
           </div>
         )}
+        {dialogue && (
+          <div className="flex flex-wrap items-center gap-1" aria-label="Delivery cues">
+            <span className="text-[10px] font-semibold text-slate-400">Act it:</span>
+            {SPOKEN_CUES.map((cue) => (
+              <button key={cue} type="button" onClick={() => addCue(cue)}
+                      className="rounded border border-sky-400/20 bg-sky-500/10 px-1.5 py-0.5 text-[10px] text-sky-100 hover:bg-sky-500/20">
+                {cue}
+              </button>
+            ))}
+            <span className="w-full text-[10px] text-slate-500">
+              Put a cue where it happens: "[whispers] You are beautiful… [short pause] we make you shine". Lines with cues use the
+              expressive voice model; captions show only the words; dubs keep the cues.
+            </span>
+          </div>
+        )}
         <div className="flex gap-2">
-          <input value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder={KIND[kind].placeholder}
+          <input ref={promptRef} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder={KIND[kind].placeholder}
             className="creator-input flex-1 px-2.5 py-1.5 text-[11px]" />
           <button type="button" disabled={busy || !prompt.trim() || secondsToMs(startAt) == null || (dialogue && !voice)} onClick={handleGenerate}
             title={dialogue && !voice ? "Choose a voice first" : undefined}
@@ -213,7 +235,7 @@ export default function SoundLayersPanel({ projectId, shot }) {
             title={dialogue ? "Upload your own recording of this line (the words above become its caption)" : "Upload your own sound file -- music from anywhere"}
             className="flex items-center gap-1 rounded-md border border-white/10 bg-white/5 px-2.5 py-1 text-[10px] font-bold text-slate-200 disabled:opacity-50">
             {uploading ? <Loader2 size={11} className="animate-spin" /> : <Upload size={11} />}
-            Upload
+            {dialogue ? "Upload recording" : kind === "MUSIC" ? "Upload music" : "Upload sound"}
           </button>
         </div>
         {dialogue && draftSeconds > 0 && !draftFit && (

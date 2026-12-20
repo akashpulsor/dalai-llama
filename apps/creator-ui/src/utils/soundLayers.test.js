@@ -72,3 +72,14 @@ test("sound running past the film's end is an error with the room left; into the
   assert.equal(soundFit(alone, 1, 6).level, "error");
   assert.equal(soundFit(alone, 1, 0), null);
 });
+
+test("delivery cues go in at the cursor, add their pause to the length and stay out of the caption", async () => {
+  const { insertCue, captionWords, estimateSpokenSeconds: estimate } = await import("./soundLayers.js");
+  assert.deepEqual(insertCue("You are beautiful we make you shine", "[short pause]", 17),
+    { text: "You are beautiful [short pause] we make you shine", cursor: 32 });
+  assert.equal(insertCue("", "[whispers]").text, "[whispers]");
+  assert.equal(captionWords("[whispers] You are beautiful [short pause] , we make you shine."), "You are beautiful, we make you shine.");
+  assert.equal(estimate("[whispers] one two"), estimate("one two"));
+  assert.equal(estimate("one two [long pause] three"), Math.round((estimate("one two three") + 1.2) * 10) / 10);
+  assert.equal(estimate("[laughs]"), 0);
+});

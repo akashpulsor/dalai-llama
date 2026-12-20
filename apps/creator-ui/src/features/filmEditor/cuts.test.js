@@ -49,8 +49,22 @@ test("captions to burn are the typed ones the film does not show yet, and a chan
 test("a shot's caption can have its own look; changing it marks the shot to burn again", () => {
   const made = { captionStyle: "REEL", captions: [{ shotNumber: 1, text: "Haldi", style: null, font: null }] };
   const finish = { captionsOn: true, captionStyle: "REEL", captionFont: null, lines: ["Haldi"], looks: [{ style: "ELEGANT", font: "GREAT_VIBES" }] };
-  assert.deepEqual(lineLook(finish, 0), { style: "ELEGANT", font: "GREAT_VIBES", own: true });
-  assert.deepEqual(lineLook({ ...finish, looks: [] }, 0), { style: "REEL", font: null, own: false });
+  assert.deepEqual(lineLook(finish, 0), { style: "ELEGANT", font: "GREAT_VIBES", position: null, size: null, own: true });
+  assert.deepEqual(lineLook({ ...finish, looks: [] }, 0), { style: "REEL", font: null, position: null, size: null, own: false });
   assert.deepEqual(captionsToBurn(made, finish), [1]);
   assert.deepEqual(captionsToBurn(made, { ...finish, looks: [{ style: null, font: null }] }), []);
+});
+
+test("a caption can be placed anywhere and sized, and a moved or resized caption needs a recombine", async () => {
+  const { placementClass, sizeScale, captionsToBurn, lineLook } = await import("./cuts.js");
+  assert.match(placementClass("TOP_LEFT"), /top-\[6%\].*items-start/);
+  assert.match(placementClass("MIDDLE"), /top-1\/2.*items-center/);
+  assert.match(placementClass(null), /bottom-\[18%\]/);
+  assert.equal(sizeScale("XL"), 1.6);
+  assert.equal(sizeScale(null), 1);
+  const film = { captions: [{ text: "Join us", shotNumber: 1, position: "TOP" }] };
+  const finish = { captionsOn: true, lines: ["Join us"], looks: [{ position: "TOP" }] };
+  assert.deepEqual(captionsToBurn(film, finish), []);
+  assert.deepEqual(captionsToBurn(film, { ...finish, looks: [{ position: "TOP", size: "LARGE" }] }), [1]);
+  assert.equal(lineLook({ ...finish, captionStyle: "ELEGANT" }, 0).position, "TOP");
 });

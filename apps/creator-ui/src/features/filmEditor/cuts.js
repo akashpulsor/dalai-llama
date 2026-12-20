@@ -43,10 +43,44 @@ export function burnedCaption(film, shotNumber) {
   return film?.captions?.find((line) => line.shotNumber === shotNumber)?.text || "";
 }
 
-/** The look a shot's caption is shown in: its own, else the film's. */
+/** The look a shot's caption is shown in: its own, else the film's; and where and how big. */
 export function lineLook(finish, index) {
   const own = finish?.looks?.[index] || {};
-  return { style: own.style || finish?.captionStyle || "REEL", font: own.font || finish?.captionFont || null, own: !!(own.style || own.font) };
+  return {
+    style: own.style || finish?.captionStyle || "REEL",
+    font: own.font || finish?.captionFont || null,
+    position: own.position || null,
+    size: own.size || null,
+    own: !!(own.style || own.font),
+  };
+}
+
+/** Caption places, as post-production's CaptionPosition: rows top to bottom, left to right. */
+export const CAPTION_POSITIONS = [
+  "TOP_LEFT", "TOP", "TOP_RIGHT",
+  "MIDDLE_LEFT", "MIDDLE", "MIDDLE_RIGHT",
+  "BOTTOM_LEFT", "BOTTOM", "BOTTOM_RIGHT",
+];
+
+/** Caption sizes, as post-production's CaptionSize, with how much bigger than the look's own. */
+export const CAPTION_SIZES = [
+  { value: "SMALL", label: "S", scale: 0.75 },
+  { value: null, label: "M", scale: 1 },
+  { value: "LARGE", label: "L", scale: 1.3 },
+  { value: "XL", label: "XL", scale: 1.6 },
+];
+
+export const sizeScale = (size) => CAPTION_SIZES.find((option) => option.value === (size || null))?.scale || 1;
+
+/** Where the editor's preview sits on the player for a caption place; null is the looks' low centre. */
+export function placementClass(position) {
+  const [row, column] = position
+    ? [position.startsWith("TOP") ? "top" : position.startsWith("MIDDLE") ? "middle" : "bottom",
+      position.endsWith("LEFT") ? "left" : position.endsWith("RIGHT") ? "right" : "centre"]
+    : ["low", "centre"];
+  const vertical = { top: "top-[6%]", middle: "top-1/2 -translate-y-1/2", bottom: "bottom-[6%]", low: "bottom-[18%]" }[row];
+  const horizontal = { left: "items-start text-left", right: "items-end text-right", centre: "items-center text-center" }[column];
+  return `${vertical} ${horizontal}`;
 }
 
 /** Whether the caption look, lettering or movement differs from the one the film was made with. */
@@ -65,7 +99,7 @@ export function captionsToBurn(film, finish) {
     .filter(({ text, shotNumber, look }) => {
       const burned = film?.captions?.find((line) => line.shotNumber === shotNumber);
       return text !== (burned?.text || "")
-        || (text && ((look.style || null) !== (burned?.style || null) || (look.font || null) !== (burned?.font || null)));
+        || (text && ["style", "font", "position", "size"].some((key) => (look[key] || null) !== (burned?.[key] || null)));
     })
     .map(({ shotNumber }) => shotNumber);
 }

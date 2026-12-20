@@ -3,6 +3,7 @@ import React from "react";
 import { Captions, ChevronLeft, ChevronRight, MessageSquareText } from "lucide-react";
 import { useListSoundLayersQuery } from "../../api/creatorEndpoints.js";
 import CaptionLookPicker from "../../components/creator/CaptionLookPicker.jsx";
+import CaptionPlacement from "./CaptionPlacement.jsx";
 import SoundLayersPanel from "../../components/creator/SoundLayersPanel.jsx";
 import { CAPTION_STYLES } from "../../utils/captionLooks.js";
 import { captionLookChanged, captionsToBurn, clock, lineLook } from "./cuts.js";
@@ -56,7 +57,8 @@ export default function CaptionEditor({ projectId, film, cuts, activeIndex, fini
   };
   const setLook = (value) => {
     const looks = Array.from({ length: finish.lines.length }, (_, index) => finish.looks?.[index] || { style: null, font: null });
-    looks[lineIndex] = value;
+    // The look picker hands back only look and lettering; the place and size are kept.
+    looks[lineIndex] = { ...looks[lineIndex], ...value };
     set({ looks });
   };
   const go = (index) => {
@@ -155,6 +157,9 @@ export default function CaptionEditor({ projectId, film, cuts, activeIndex, fini
               <p className="mt-1 text-[10px] text-slate-500">
                 {look.own ? "Its own look — the film's look no longer changes it." : "Film's: follows the film's look."}
               </p>
+              <CaptionPlacement position={finish.looks?.[lineIndex]?.position || null} size={finish.looks?.[lineIndex]?.size || null}
+                                disabled={disabled || !finish.captionsOn || !text.trim()}
+                                onChange={(patch) => setLook(patch)} />
             </div>
             <div>
               <p className="mb-1 text-[10px] font-black uppercase tracking-normal text-slate-500">Film's look · every caption without its own</p>

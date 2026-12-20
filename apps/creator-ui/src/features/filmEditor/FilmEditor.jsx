@@ -16,7 +16,7 @@ import CutList from "./CutList.jsx";
 import CutTimeline from "./CutTimeline.jsx";
 import LanguageVersions from "./LanguageVersions.jsx";
 import { playableVersions } from "./dubs.js";
-import { captionsToBurn, captionLookChanged, changedSinceJoin, cutAt, cutsOf, lineLook } from "./cuts.js";
+import { captionsToBurn, captionLookChanged, changedSinceJoin, cutAt, cutsOf, lineLook, placementClass, sizeScale } from "./cuts.js";
 
 /**
  * Finishing a project's combined film in the AI editor: pick the project, watch the film with its
@@ -104,9 +104,10 @@ export default function FilmEditor({ initialProjectId, onRepair, dubsLocked = fa
                      onTimeUpdate={(event) => setCurrentTime(event.currentTarget.currentTime)}
                      className="h-full w-full object-contain" aria-label="The combined film" />
               {previewCaption && (
-                <div className="pointer-events-none absolute inset-x-4 bottom-[18%] flex flex-col items-center gap-1 text-center">
-                  <CaptionSample key={active.shotNumber} text={previewCaption} style={previewLook.style} font={previewLook.font}
-                                 motion={finish.captionMotion || "LOOK"} scale={1.25} />
+                <div className={`pointer-events-none absolute inset-x-4 flex flex-col gap-1 ${placementClass(previewLook.position)}`}>
+                  <CaptionSample key={`${active.shotNumber}-${previewLook.position}-${previewLook.size}`} text={previewCaption}
+                                 style={previewLook.style} font={previewLook.font}
+                                 motion={finish.captionMotion || "LOOK"} scale={1.25 * sizeScale(previewLook.size)} />
                   <span className="rounded bg-black/60 px-1.5 py-0.5 text-[9px] font-black uppercase text-amber-200">Preview · recombine to keep</span>
                 </div>
               )}

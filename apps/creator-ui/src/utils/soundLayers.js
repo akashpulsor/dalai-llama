@@ -35,8 +35,35 @@ const SPOKEN_WORDS_PER_SECOND = 2.5;
 
 /** About how long a typed line takes to say, before it is generated; 0 for no words. */
 export function estimateSpokenSeconds(text = "") {
-  const words = String(text).trim().split(/\s+/).filter(Boolean).length;
-  return words ? Math.round((words / SPOKEN_WORDS_PER_SECOND + 0.4) * 10) / 10 : 0;
+  const words = cueFree(text).split(/\s+/).filter(Boolean).length;
+  if (!words) return 0;
+  const pauses = countOf(text, /\[short pause]/gi) * 0.5 + countOf(text, /\[long pause]/gi) * 1.2
+    + countOf(text, /\.\.\.|…/g) * 0.3;
+  return Math.round((words / SPOKEN_WORDS_PER_SECOND + 0.4 + pauses) * 10) / 10;
+}
+
+const CUE = /\[[^[\]]{1,40}]/g;
+const countOf = (text, pattern) => (String(text).match(pattern) || []).length;
+const cueFree = (text) => String(text).replace(CUE, " ").trim();
+
+/** Delivery cues ElevenLabs eleven_v3 acts out rather than reads; a line using one is voiced on
+ * eleven_v3 and captioned without it (post-production's SpokenCues). "…" is a breath on any voice. */
+export const SPOKEN_CUES = [
+  "[whispers]", "[softly]", "[excited]", "[laughs]", "[sighs]", "[crying]", "[short pause]", "[long pause]", "…",
+];
+
+/** The line with {@code cue} put in at {@code at} (the cursor), spaced from the words around it;
+ * returns the new text and where the cursor goes. */
+export function insertCue(text = "", cue, at = text.length) {
+  const before = text.slice(0, at).replace(/\s+$/, "");
+  const after = text.slice(at).replace(/^\s+/, "");
+  const joined = `${before}${before ? " " : ""}${cue}`;
+  return { text: `${joined}${after ? ` ${after}` : ""}`, cursor: joined.length + (after ? 1 : 0) };
+}
+
+/** The words a line is captioned with: its cues taken out (as post-production does). */
+export function captionWords(text = "") {
+  return String(text).replace(CUE, " ").replace(/\s+/g, " ").replace(/ ([,.!?…])/g, "$1").trim();
 }
 
 /** Where a shot sits in the film -- its cut in the latest film -- or, before there is a film, just
