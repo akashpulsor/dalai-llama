@@ -8,6 +8,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useGetMyShowcaseQuery } from "../../api/showcaseEndpoints.js";
 import PublishToProfileDialog from "../showcase/PublishToProfileDialog.jsx";
 import FilmFinishOptions from "./FilmFinishOptions.jsx";
+import FilmVersionPicker from "./FilmVersionPicker.jsx";
 import useFilmCombine, { waitForFilm } from "./useFilmCombine.js";
 import {
   useGetGenerationSavingsQuery,
@@ -36,7 +37,10 @@ export default function FilmAssemblyBar({ projectId, aspectRatio }) {
   const { data: profileItems = [] } = useGetMyShowcaseQuery();
   const onProfile = profileItems.some((item) => item.sourceProjectId === projectId && item.status === "LIVE");
   const dispatch = useDispatch();
-  const { readiness, ready, disabledReason, film, refetchFilm, finish, setFinish, joining, combine: handleAssemble } = useFilmCombine(projectId);
+  const {
+    readiness, ready, disabledReason, film, refetchFilm, finish, setFinish, joining, combine: handleAssemble,
+    versions, view, versionName, setVersionName,
+  } = useFilmCombine(projectId);
   const { data: currentClips = [] } = useListProjectClipsQuery(projectId, { skip: !projectId });
   const [upscaleFilm] = useUpscaleFilmMutation();
   const [upscaling, setUpscaling] = React.useState(false);
@@ -157,6 +161,8 @@ export default function FilmAssemblyBar({ projectId, aspectRatio }) {
       </p>
 
       {finish && <FilmFinishOptions value={finish} onChange={setFinish} disabled={joining} />}
+      <FilmVersionPicker projectId={projectId} film={film} versions={versions} onView={view}
+                         versionName={versionName} onVersionName={setVersionName} disabled={joining} />
 
       <div className="mt-2.5 flex flex-wrap gap-2">
         <button
@@ -238,8 +244,7 @@ export default function FilmAssemblyBar({ projectId, aspectRatio }) {
           </button>
         )}
 
-        {/* The profile shows the newest finished film -- this one -- whether or not it was published
-            to the client's review page. */}
+        {/* The profile plays the version published last (the newest finished one until one is). */}
         {film?.status === "COMPLETED" && (onProfile ? (
           <Link
             to="/profile#films"

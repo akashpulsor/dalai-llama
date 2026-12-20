@@ -4152,6 +4152,21 @@ export const creatorApi = apiSlice.injectEndpoints({
       providesTags: (_r, _e, projectId) => [{ type: "CreatorHomeProjects", id: `film-${projectId}` }],
     }),
 
+    // Every version of the film (each join), newest first, each with its own id and optional name.
+    // Any of them can be published; the one published last is what the client and profile see.
+    listFilmVersions: builder.query({
+      query: (projectId) => ({ url: platformUrl(`/post-production/projects/${projectId}/film/versions`) }),
+      providesTags: (_r, _e, projectId) => [{ type: "CreatorHomeProjects", id: `film-${projectId}` }],
+    }),
+    renameFilmVersion: builder.mutation({
+      query: ({ projectId, renderId, name }) => ({
+        url: platformUrl(`/post-production/projects/${projectId}/film/${renderId}/name`),
+        method: "PUT",
+        body: { name },
+      }),
+      invalidatesTags: (_r, _e, a) => [{ type: "CreatorHomeProjects", id: `film-${a?.projectId}` }],
+    }),
+
     // A Full HD copy of the film by Topaz, queued; it becomes the project's latest film.
     upscaleFilm: builder.mutation({
       query: ({ projectId, renderId }) => ({
@@ -5278,6 +5293,8 @@ export const {
   useGetDubJobQuery,
   useGetFilmReadinessQuery,
   useGetLatestFilmQuery,
+  useListFilmVersionsQuery,
+  useRenameFilmVersionMutation,
   useUpscaleFilmMutation,
   useLazyGetDubJobQuery,
   useListClipVersionsQuery,

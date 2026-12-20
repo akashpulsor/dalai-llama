@@ -6,6 +6,7 @@ import {
   useAssembleFilmMutation,
   useGetFilmReadinessQuery,
   useGetLatestFilmQuery,
+  useListFilmVersionsQuery,
 } from "../../api/creatorEndpoints.js";
 import { finishRequest, initialFinish } from "./FilmFinishOptions.jsx";
 
@@ -30,18 +31,28 @@ export async function waitForFilm(refetchFilm) {
  * editor: whether it can be joined (and why not), the latest film, how the next one is finished
  * (taken from the last film once both have loaded, then left to the creator), and combine -- which
  * is queued on the server, so it polls until the film is done or failed.
+ *
+ * <p>Every combine is a version of the film with its own id, and can be given a name. The creator
+ * picks which version is on screen ({@code view}); publishing then acts on that one, and the one
+ * published last is what the client and the profile see -- so a new version changes nothing there.
  */
 export default function useFilmCombine(projectId) {
   const dispatch = useDispatch();
   const flash = React.useCallback((message, type) => dispatch(showFlash({ message, type })), [dispatch]);
   const { data: readiness } = useGetFilmReadinessQuery(projectId, { skip: !projectId });
-  const { data: film, isLoading: filmLoading, refetch: refetchFilm } = useGetLatestFilmQuery(projectId, { skip: !projectId });
+  const { data: latestFilm, isLoading: filmLoading, refetch: refetchFilm } = useGetLatestFilmQuery(projectId, { skip: !projectId });
+  const { data: versions = [] } = useListFilmVersionsQuery(projectId, { skip: !projectId });
+  const [viewingId, setViewingId] = React.useState(null);
+  const [versionName, setVersionName] = React.useState("");
+  const film = (viewingId && versions.find((version) => version.renderId === viewingId)) || latestFilm;
   const [assemble] = useAssembleFilmMutation();
   const [joining, setJoining] = React.useState(false);
   const [finish, setFinish] = React.useState(null);
   const shotCount = readiness?.totalShots || 0;
 
-  React.useEffect(() => { setFinish(null); }, [projectId]);
+  React.useEffect(() => { setFinish(null); setViewingId(null); setVersionName(""); }, [projectId]);
+  // Showing another version also brings back how it was finished, to start the next one from.
+  const view = (renderId) => { setViewingId(renderId || null); setFinish(null); };
   React.useEffect(() => {
     if (finish === null && shotCount > 0 && !filmLoading) setFinish(initialFinish(film, shotCount));
   }, [finish, shotCount, film, filmLoading]);
@@ -65,7 +76,11 @@ export default function useFilmCombine(projectId) {
     if (!ready || joining) return;
     setJoining(true);
     try {
-      await assemble({ projectId, finish: finish ? finishRequest(finish) : undefined }).unwrap();
+      const name = versionName.trim();
+      const body = finish ? finishRequest(finish) : undefined;
+      await assemble({ projectId, finish: name ? { ...(body || {}), versionName: name } : body }).unwrap();
+      setViewingId(null);
+      setVersionName("");
       flash("Joining the shots into one film…", "info");
       const latest = await waitForFilm(refetchFilm);
       if (latest?.status === "COMPLETED") flash("The film is ready.", "success");
@@ -78,5 +93,8 @@ export default function useFilmCombine(projectId) {
     }
   };
 
-  return { readiness, ready, disabledReason, shotCount, film, filmLoading, refetchFilm, finish, setFinish, joining, combine };
+  return {
+    readiness, ready, disabledReason, shotCount, film, filmLoading, refetchFilm, finish, setFinish, joining, combine,
+    versions, view, versionName, setVersionName,
+  };
 }

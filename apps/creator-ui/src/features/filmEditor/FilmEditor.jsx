@@ -7,6 +7,8 @@ import {
   useListProjectClipsQuery,
 } from "../../api/creatorEndpoints.js";
 import FilmFinishOptions from "../../components/creator/FilmFinishOptions.jsx";
+import FilmVersionPicker from "../../components/creator/FilmVersionPicker.jsx";
+import MusicPlanPanel from "../../components/creator/MusicPlanPanel.jsx";
 import useFilmCombine from "../../components/creator/useFilmCombine.js";
 import { CaptionSample } from "../../components/creator/CaptionLookPicker.jsx";
 import CaptionEditor from "./CaptionEditor.jsx";
@@ -31,7 +33,7 @@ export default function FilmEditor({ initialProjectId, onRepair, dubsLocked = fa
     if (!projectId && projects.length) setProjectId(String(projects[0].id));
   }, [projectId, projects]);
 
-  const { ready, disabledReason, film, finish, setFinish, joining, combine } = useFilmCombine(projectId);
+  const { ready, disabledReason, film, finish, setFinish, joining, combine, versions: filmVersions, view: viewFilmVersion, versionName, setVersionName } = useFilmCombine(projectId);
   const { data: clips = [], refetch: refetchClips } = useListProjectClipsQuery(projectId, { skip: !projectId });
   const cuts = React.useMemo(() => cutsOf(film, clips), [film, clips]);
   const changed = React.useMemo(() => changedSinceJoin(film, clips), [film, clips]);
@@ -132,6 +134,10 @@ export default function FilmEditor({ initialProjectId, onRepair, dubsLocked = fa
                      onRepair={(cut) => onRepair(cut.clip.videoUrl, `shot-${cut.shotNumber}.mp4`)}
                      onReplaced={refetchClips} />
           )}
+          {/* The project's score -- the same planner as the project page's Shots tab. It is mixed
+              under every combine from the first frame, so planning or regenerating it here and
+              combining a new version is how a film gets its music. */}
+          {playable && <MusicPlanPanel projectId={projectId} shotsReady />}
           {playable && (
             <LanguageVersions projectId={projectId} filmSeconds={duration} disabled={joining} locked={dubsLocked}
                               onPlay={showVersion} />
@@ -147,10 +153,12 @@ export default function FilmEditor({ initialProjectId, onRepair, dubsLocked = fa
           )}
           {finish && <FilmFinishOptions value={finish} onChange={setFinish} disabled={joining} showLines={cuts.length === 0}
                                        showCaptions={cuts.length === 0} stacked />}
+          <FilmVersionPicker projectId={projectId} film={film} versions={filmVersions} onView={viewFilmVersion} showPublish
+                             versionName={versionName} onVersionName={setVersionName} disabled={joining} />
           <button type="button" onClick={combine} disabled={!ready || joining} title={disabledReason || undefined}
                   className="creator-primary flex min-h-10 w-full items-center justify-center gap-2 text-sm font-black text-white disabled:cursor-not-allowed disabled:opacity-50">
             {joining ? <Loader2 size={15} className="animate-spin" /> : <Film size={15} />}
-            {joining ? "Combining…" : film ? "Recombine with these changes" : "Combine into one video"}
+            {joining ? "Combining…" : film ? "Combine as a new version" : "Combine into one video"}
           </button>
           {!ready && disabledReason && <p className="text-[11px] font-bold text-amber-200/90">{disabledReason}</p>}
         </aside>
