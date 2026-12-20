@@ -4059,6 +4059,16 @@ export const creatorApi = apiSlice.injectEndpoints({
       }),
       invalidatesTags: (_r, _e, a) => [{ type: "CreatorHomeProjects", id: `sound-layers-${a?.projectId}` }],
     }),
+    // Say a dialogue line again in another voice (a cast member's or a built-in one): same words,
+    // emotion, place and caption; the old audio is replaced when the new one is ready.
+    revoiceSoundLayer: builder.mutation({
+      query: ({ projectId, layerId, voiceId }) => ({
+        url: platformUrl(`/post-production/projects/${projectId}/sound-layers/${layerId}/voice`),
+        method: "POST",
+        body: { voiceId },
+      }),
+      invalidatesTags: (_r, _e, a) => [{ type: "CreatorHomeProjects", id: `sound-layers-${a?.projectId}` }],
+    }),
     deleteSoundLayer: builder.mutation({
       query: ({ projectId, layerId }) => ({
         url: platformUrl(`/post-production/projects/${projectId}/sound-layers/${layerId}`),
@@ -5276,6 +5286,7 @@ export const {
   useGenerateSoundLayerMutation,
   useUploadSoundLayerMutation,
   useUpdateSoundLayerMutation,
+  useRevoiceSoundLayerMutation,
   useDeleteSoundLayerMutation,
   useRejectClipCutMutation,
   useLazyGetShotReorderImpactQuery,

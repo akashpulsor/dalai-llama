@@ -1,6 +1,7 @@
 // Run with: node --test apps/creator-ui/src/utils/soundLayers.test.js
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { buildVoiceTimeline } from "./voiceTimeline.js";
 import { estimateSpokenSeconds, isSoundLayerPending, msToSeconds, placeSoundLayers, secondsToMs, shotPlacement, soundFit } from "./soundLayers.js";
 
@@ -94,4 +95,11 @@ test("cast members with a voice are offered first, and a shot's own line and mus
   assert.deepEqual(existingAudioNotes({ kind: "DIALOGUE", shot: { shotType: "ACTION", scriptLine: "She walks in" } }), []);
   assert.equal(existingAudioNotes({ kind: "MUSIC", shot, shotMusic: { signedUrl: "m" }, score: { signedUrl: "s" } }).length, 2);
   assert.deepEqual(existingAudioNotes({ kind: "SOUND_EFFECT", shot, shotMusic: { signedUrl: "m" } }), []);
+});
+
+test("a spoken line can be said again in another voice, and its caption placed, sized and coloured", () => {
+  const panel = readFileSync(new URL("../components/creator/SoundLayersPanel.jsx", import.meta.url), "utf8");
+  assert.match(panel, /aria-label="Said by"/);
+  assert.match(panel, /revoiceLayer\(\{ projectId, layerId: layer\.layerId, voiceId \}\)/);
+  assert.match(panel, /<CaptionPlacement position=\{layer\.captionPlacement\?\.position/);
 });

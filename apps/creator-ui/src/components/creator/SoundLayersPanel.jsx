@@ -11,6 +11,7 @@ import {
   useListSoundLayersQuery,
   useUpdateSoundLayerMutation,
   useUploadSoundLayerMutation,
+  useRevoiceSoundLayerMutation,
   useListCastProfilesQuery,
   useListPreProductionShotsQuery,
   useGetClonedVoiceAudioQuery,
@@ -21,6 +22,7 @@ import { castVoices, existingAudioNotes, captionWords, estimateSpokenSeconds, in
 import { EMOTIONS } from "../../utils/captionLooks.js";
 import BuiltinVoicePicker from "./BuiltinVoicePicker.jsx";
 import CaptionLookPicker from "./CaptionLookPicker.jsx";
+import CaptionPlacement from "../../features/filmEditor/CaptionPlacement.jsx";
 
 const KIND = {
   DIALOGUE: { label: "Dialogue", Icon: MessageSquareText, tone: "text-sky-200", placeholder: "The words to say, e.g. Maa, aaj main bahut khush hoon" },
@@ -48,7 +50,8 @@ export default function SoundLayersPanel({ projectId, shot }) {
   // The cast's own voices come first: a line is usually said by someone in the film.
   const { data: castProfiles = [] } = useListCastProfilesQuery({ projectId }, { skip: !projectId });
   const cast = castVoices(castProfiles);
-  const voices = [...cast, ...builtinVoices];
+  const voices = [...cast, ...builtinVoices.filter((voice) => !cast.some((member) => member.providerVoiceId === voice.providerVoiceId))];
+  const [revoiceLayer] = useRevoiceSoundLayerMutation();
   const [otherVoice, setOtherVoice] = React.useState(false);
   // What the shot already carries from the video page, so nothing is doubled by accident.
   const { data: shots = [] } = useListPreProductionShotsQuery(projectId, { skip: !projectId });
@@ -131,6 +134,9 @@ export default function SoundLayersPanel({ projectId, shot }) {
   const patch = (layer, change) =>
     updateLayer({ projectId, layerId: layer.layerId, ...change }).unwrap().catch((error) => flashError(error, "Could not change that sound"));
 
+  const revoice = (layer, voiceId) =>
+    revoiceLayer({ projectId, layerId: layer.layerId, voiceId }).unwrap().catch((error) => flashError(error, "Could not say it in that voice"));
+
   const remove = (layer) =>
     deleteLayer({ projectId, layerId: layer.layerId }).unwrap().catch((error) => flashError(error, "Could not delete that sound"));
 
@@ -153,9 +159,20 @@ export default function SoundLayersPanel({ projectId, shot }) {
                     {layer.kind === "DIALOGUE" && layer.prompt ? `“${layer.prompt}”` : layer.prompt || "Uploaded file"}
                   </span>
                   {layer.kind === "DIALOGUE" && layer.source === "GENERATED" && (
-                    <span className="text-[10px] text-slate-500">
-                      {voiceName(voices, layer.voiceId)}{layer.emotion ? ` · ${layer.emotion}` : ""}
-                    </span>
+                    <label className="flex items-center gap-1 text-[10px] text-slate-500" title="Pick another voice to say this line again">
+                      Said by
+                      <select value={layer.voiceId || ""} disabled={isSoundLayerPending(layer)}
+                              onChange={(e) => e.target.value && e.target.value !== layer.voiceId && revoice(layer, e.target.value)}
+                              className="creator-input max-w-[9rem] px-1 py-0.5 text-[10px]" aria-label="Said by">
+                        {!voices.some((voice) => voice.providerVoiceId === layer.voiceId) && <option value={layer.voiceId || ""}>Voice</option>}
+                        {voices.map((voice) => (
+                          <option key={voice.providerVoiceId} value={voice.providerVoiceId}>
+                            {voice.cast ? `${voice.displayName} (cast)` : voice.displayName?.split(" - ")[0]}
+                          </option>
+                        ))}
+                      </select>
+                      {layer.emotion ? `· ${layer.emotion}` : ""}
+                    </label>
                   )}
                   <label className="flex items-center gap-1 text-[10px] font-semibold text-slate-300">
                     <input type="checkbox" checked={layer.included} onChange={(e) => patch(layer, { included: e.target.checked })} />
@@ -296,14 +313,11 @@ export default function SoundLayersPanel({ projectId, shot }) {
   );
 }
 
-/** The voice's name for a provider voice id, from the built-in catalogue. */
-function voiceName(voices, voiceId) {
-  const voice = voices.find((candidate) => candidate.providerVoiceId === voiceId);
-  return voice?.displayName?.split(" - ")[0] || "Voice";
-}
+const EMPTY_PLACEMENT = { position: null, size: null, colour: null };
 
-/** A spoken line's caption: on or off, and its own look and lettering (or the film's). Changing
- * it re-renders nothing until the film is combined again. */
+/** A spoken line's caption: on or off, its own look and lettering (or the film's), and where it
+ * sits, how big and what colour. Changing it re-renders nothing until the film is combined again. */
+
 function LayerCaption({ layer, onPatch }) {
   const [open, setOpen] = React.useState(false);
   return (
@@ -321,8 +335,11 @@ function LayerCaption({ layer, onPatch }) {
       </div>
       {layer.captioned && open && (
         <div className="mt-1.5">
-          <CaptionLookPicker inherit style={layer.captionStyle} font={layer.captionFont} sample={layer.prompt}
+          <CaptionLookPicker inherit style={layer.captionStyle} font={layer.captionFont} sample={captionWords(layer.prompt)}
             onChange={({ style, font }) => onPatch({ ...(style ? { captionStyle: style } : {}), ...(font ? { captionFont: font } : {}) })} />
+          <CaptionPlacement position={layer.captionPlacement?.position || null} size={layer.captionPlacement?.size || null}
+            colour={layer.captionPlacement?.colour || null}
+            onChange={(change) => onPatch({ captionPlacement: { ...EMPTY_PLACEMENT, ...layer.captionPlacement, ...change } })} />
         </div>
       )}
     </div>
