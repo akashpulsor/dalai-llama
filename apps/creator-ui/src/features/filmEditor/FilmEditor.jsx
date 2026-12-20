@@ -2,6 +2,7 @@
 import React from "react";
 import { AlertTriangle, Film, Loader2 } from "lucide-react";
 import {
+  useListFilmDubsQuery,
   useListPreProductionProjectsQuery,
   useListProjectClipsQuery,
 } from "../../api/creatorEndpoints.js";
@@ -11,6 +12,8 @@ import { CaptionSample } from "../../components/creator/CaptionLookPicker.jsx";
 import CaptionEditor from "./CaptionEditor.jsx";
 import CutList from "./CutList.jsx";
 import CutTimeline from "./CutTimeline.jsx";
+import LanguageVersions from "./LanguageVersions.jsx";
+import { playableVersions } from "./dubs.js";
 import { captionsToBurn, captionLookChanged, changedSinceJoin, cutAt, cutsOf, lineLook } from "./cuts.js";
 
 /**
@@ -21,7 +24,7 @@ import { captionsToBurn, captionLookChanged, changedSinceJoin, cutAt, cutsOf, li
  *
  * <p>{@code onRepair(url, name)} opens a shot's clip in the section-repair editor.
  */
-export default function FilmEditor({ initialProjectId, onRepair }) {
+export default function FilmEditor({ initialProjectId, onRepair, dubsLocked = false }) {
   const { data: projects = [], isLoading: projectsLoading } = useListPreProductionProjectsQuery();
   const [projectId, setProjectId] = React.useState(initialProjectId ? String(initialProjectId) : "");
   React.useEffect(() => {
@@ -45,10 +48,20 @@ export default function FilmEditor({ initialProjectId, onRepair }) {
   };
   const captionEditor = React.useRef(null);
   const playable = film?.status === "COMPLETED" && film?.videoUrl;
+  // The player shows the film as made, or one of its language versions.
+  const { data: dubs = [] } = useListFilmDubsQuery(projectId, { skip: !projectId });
+  const versions = playableVersions(dubs);
+  const [versionId, setVersionId] = React.useState("");
+  React.useEffect(() => { setVersionId(""); }, [projectId]);
+  const version = versions.find((dub) => dub.dubId === versionId) || null;
+  const showVersion = (dub) => {
+    setVersionId(dub.dubId);
+    videoRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
   // The active shot's caption drawn over the film while it differs from the one burned in, so a
   // typed caption or a new look is seen at once, before recombining.
   const activeLine = active && finish?.captionsOn ? (finish.lines[active.shotNumber - 1] || "").trim() : "";
-  const previewCaption = activeLine && (captionsToBurn(film, finish).includes(active.shotNumber) || captionLookChanged(film, finish))
+  const previewCaption = !version && activeLine && (captionsToBurn(film, finish).includes(active.shotNumber) || captionLookChanged(film, finish))
     ? activeLine : "";
   const previewLook = active && finish ? lineLook(finish, active.shotNumber - 1) : null;
   // The player takes the film's own shape (9:16, 1:1, 16:9...) so a vertical film is not lost in a
@@ -68,11 +81,20 @@ export default function FilmEditor({ initialProjectId, onRepair }) {
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <div>
+          {playable && versions.length > 0 && (
+            <label className="mb-2 flex items-center justify-end gap-2 text-[11px] font-bold text-slate-300">
+              Watching
+              <select value={versionId} onChange={(event) => setVersionId(event.target.value)} className="creator-input px-2 py-1 text-xs">
+                <option value="">Original</option>
+                {versions.map((dub) => <option key={dub.dubId} value={dub.dubId}>{dub.languageLabel}</option>)}
+              </select>
+            </label>
+          )}
           {playable ? (
             <div className="relative mx-auto overflow-hidden rounded-lg bg-black"
                  style={{ aspectRatio: shape ? `${shape.width} / ${shape.height}` : "16 / 9",
                           width: `min(100%, calc(62vh * ${shape ? shape.width / shape.height : 16 / 9}))` }}>
-              <video ref={videoRef} src={film.videoUrl} controls playsInline preload="metadata"
+              <video ref={videoRef} src={version?.videoUrl || film.videoUrl} controls playsInline preload="metadata"
                      onLoadedMetadata={(event) => {
                        const { videoWidth: width, videoHeight: height } = event.currentTarget;
                        if (width && height) setShape({ width, height });
@@ -109,6 +131,10 @@ export default function FilmEditor({ initialProjectId, onRepair }) {
                      onEditCaption={(cut) => { seek(cut.startSeconds); captionEditor.current?.edit(cut.index); }}
                      onRepair={(cut) => onRepair(cut.clip.videoUrl, `shot-${cut.shotNumber}.mp4`)}
                      onReplaced={refetchClips} />
+          )}
+          {playable && (
+            <LanguageVersions projectId={projectId} filmSeconds={duration} disabled={joining} locked={dubsLocked}
+                              onPlay={showVersion} />
           )}
         </div>
 

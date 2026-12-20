@@ -3973,6 +3973,57 @@ export const creatorApi = apiSlice.injectEndpoints({
     // --- Sound layers (post-production): music cues and sound effects on the film's timeline,
     // each anchored to a shot. Mixed into the film when it renders, so moving one or switching it
     // off never remakes a clip -- just render the film again.
+    // --- Language versions of a film (post-production /projects/{id}/dubs) ---
+    // Translate the dialogue lines (checked and edited by the creator), then make a version: the
+    // lines voiced, or the creator's own recording, lip-synced and saved as a version of the film.
+    listDubLanguages: builder.query({
+      query: (projectId) => ({ url: platformUrl(`/post-production/projects/${projectId}/dubs/languages`) }),
+    }),
+    getDubTranslations: builder.query({
+      query: ({ projectId, language }) => ({
+        url: platformUrl(`/post-production/projects/${projectId}/dubs/translations?language=${encodeURIComponent(language)}`),
+      }),
+      providesTags: (_r, _e, a) => [{ type: "CreatorHomeProjects", id: `dub-lines-${a?.projectId}-${a?.language}` }],
+    }),
+    translateDubLines: builder.mutation({
+      query: ({ projectId, language }) => ({
+        url: platformUrl(`/post-production/projects/${projectId}/dubs/translations`),
+        method: "POST",
+        body: { language },
+      }),
+      invalidatesTags: (_r, _e, a) => [{ type: "CreatorHomeProjects", id: `dub-lines-${a?.projectId}-${a?.language}` }],
+    }),
+    editDubLine: builder.mutation({
+      query: ({ projectId, layerId, language, text }) => ({
+        url: platformUrl(`/post-production/projects/${projectId}/dubs/translations/${layerId}`),
+        method: "PUT",
+        body: { language, text },
+      }),
+      invalidatesTags: (_r, _e, a) => [{ type: "CreatorHomeProjects", id: `dub-lines-${a?.projectId}-${a?.language}` }],
+    }),
+    listFilmDubs: builder.query({
+      query: (projectId) => ({ url: platformUrl(`/post-production/projects/${projectId}/dubs`) }),
+      providesTags: (_r, _e, projectId) => [{ type: "CreatorHomeProjects", id: `dubs-${projectId}` }],
+    }),
+    requestFilmDub: builder.mutation({
+      query: ({ projectId, language, mode, scope, quality, voice }) => {
+        const formData = new FormData();
+        formData.append("language", language);
+        formData.append("mode", mode);
+        formData.append("scope", scope);
+        formData.append("quality", quality);
+        if (voice) formData.append("voice", voice);
+        return { url: platformUrl(`/post-production/projects/${projectId}/dubs`), method: "POST", body: formData };
+      },
+      invalidatesTags: (_r, _e, a) => [{ type: "CreatorHomeProjects", id: `dubs-${a?.projectId}` }],
+    }),
+    deleteFilmDub: builder.mutation({
+      query: ({ projectId, dubId }) => ({
+        url: platformUrl(`/post-production/projects/${projectId}/dubs/${dubId}`),
+        method: "DELETE",
+      }),
+      invalidatesTags: (_r, _e, a) => [{ type: "CreatorHomeProjects", id: `dubs-${a?.projectId}` }],
+    }),
     listSoundLayers: builder.query({
       query: (projectId) => ({ url: platformUrl(`/post-production/projects/${projectId}/sound-layers`) }),
       providesTags: (_r, _e, projectId) => [{ type: "CreatorHomeProjects", id: `sound-layers-${projectId}` }],
@@ -5200,6 +5251,13 @@ export const {
   useAcceptClipCutMutation,
   useUploadClientFootageMutation,
   useListSoundLayersQuery,
+  useListDubLanguagesQuery,
+  useGetDubTranslationsQuery,
+  useTranslateDubLinesMutation,
+  useEditDubLineMutation,
+  useListFilmDubsQuery,
+  useRequestFilmDubMutation,
+  useDeleteFilmDubMutation,
   useGenerateSoundLayerMutation,
   useUploadSoundLayerMutation,
   useUpdateSoundLayerMutation,

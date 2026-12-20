@@ -118,7 +118,7 @@ function PatchEditorWorkspace() {
           </div>
         )}
         {mode === "film" ? (
-          <FilmEditor initialProjectId={location.state?.filmProjectId} onRepair={repairShot} />
+          <FilmEditor initialProjectId={location.state?.filmProjectId} onRepair={repairShot} dubsLocked={!entitlements.editsEnabled} />
         ) : (
         <>
           {!hasVideo ? (

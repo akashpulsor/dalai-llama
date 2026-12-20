@@ -38,7 +38,10 @@ export const getFeed = ({ tab = "TOP", industry, format, page = 0 }) => {
  * (through the server's 301) as the profile under its new handle. */
 export const getCreator = (handle) => getJson(`/creators/${encodeURIComponent(handle)}`);
 
-export const getSelfSource = (publicId) => getJson(`/showcase/${encodeURIComponent(publicId)}/source`);
+/** Our copy of a film; {@code language} ("hi", "bn"...) plays that dubbed version. The answer's
+ * {@code languages} lists what the film can play in (empty when there is only the original). */
+export const getSelfSource = (publicId, language) =>
+  getJson(`/showcase/${encodeURIComponent(publicId)}/source${language ? `?language=${encodeURIComponent(language)}` : ""}`);
 
 export const recordPlay = (publicId, completed) =>
   post(`/showcase/${encodeURIComponent(publicId)}/plays`, { completed }).catch(() => {});

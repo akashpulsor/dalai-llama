@@ -46,3 +46,14 @@ test("dialogue and music are checked against the film's length before they are m
   assert.match(panel, /const draftFit = soundFit\(placement, Number\(startAt\), draftSeconds\);/);
   assert.match(panel, /<FitNote fit=\{draftFit\}/);
 });
+
+test("the film tab makes language versions and its player can switch to one", () => {
+  const editor = read("./FilmEditor.jsx");
+  assert.match(editor, /<LanguageVersions projectId=\{projectId\}/);
+  assert.match(editor, /src=\{version\?\.videoUrl \|\| film\.videoUrl\}/);
+  const panel = read("./LanguageVersions.jsx");
+  assert.match(panel, /Translate the dialogue/);
+  assert.match(panel, /Use my own voice/);
+  assert.match(panel, /Only where someone speaks/);
+  assert.match(read("../../api/creatorEndpoints.js"), /platformUrl\(`\/post-production\/projects\/\$\{projectId\}\/dubs`\)/);
+});

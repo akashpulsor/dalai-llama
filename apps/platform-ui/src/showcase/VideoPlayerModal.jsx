@@ -1,6 +1,6 @@
 // @ts-nocheck
 import React, { useEffect, useRef, useState } from "react";
-import { ExternalLink, Flag, X } from "lucide-react";
+import { ExternalLink, Flag, Languages, X } from "lucide-react";
 import { loadYouTubeIframeApi } from "./youtubeIframeApi.js";
 import { getSelfSource, recordPlay, reportVideo } from "./showcaseApi.js";
 import { INDUSTRY_LABEL } from "./labels.js";
@@ -21,6 +21,11 @@ export default function VideoPlayerModal({ card, onClose, actions }) {
   const mountRef = useRef(null);
   const [failed, setFailed] = useState(false);
   const [selfUrl, setSelfUrl] = useState(null);
+  // A film made on Dalaillama may come in several languages (its creator's dubs): "" is the original.
+  const [language, setLanguage] = useState("");
+  const [languages, setLanguages] = useState([]);
+  const resumeAt = useRef(0);
+  const videoRef = useRef(null);
   // Made on Dalaillama: our own copy in our own player, never YouTube. A pick from the creator's
   // channel plays through YouTube. Decided by where the film came from, not by whether YouTube has it.
   const ownPlayer = card.origin === "PLATFORM" || card.host === "SELF";
@@ -39,11 +44,22 @@ export default function VideoPlayerModal({ card, onClose, actions }) {
     if (!ownPlayer) return undefined;
     let cancelled = false;
     setFailed(false);
-    getSelfSource(card.publicId)
-      .then((source) => !cancelled && (source ? setSelfUrl(source.url) : setFailed(true)))
+    getSelfSource(card.publicId, language)
+      .then((source) => {
+        if (cancelled) return;
+        if (!source) { setFailed(true); return; }
+        setSelfUrl(source.url);
+        if (source.languages?.length) setLanguages(source.languages);
+      })
       .catch(() => !cancelled && setFailed(true));
     return () => { cancelled = true; };
-  }, [card, ownPlayer, attempt]);
+  }, [card, ownPlayer, attempt, language]);
+
+  // Switching language carries on from the same moment in the other version.
+  const chooseLanguage = (code) => {
+    resumeAt.current = videoRef.current?.currentTime || 0;
+    setLanguage(code);
+  };
 
   useEffect(() => {
     if (ownPlayer) return undefined;
@@ -105,7 +121,11 @@ export default function VideoPlayerModal({ card, onClose, actions }) {
               <a href={card.watchUrl} target="_blank" rel="noreferrer" className="rounded-lg bg-white/[0.04] ring-1 ring-white/10 px-4 py-2 font-bold text-white">Watch on YouTube</a>
             </div>
           ) : ownPlayer ? (
-            selfUrl && <video src={selfUrl} controls autoPlay playsInline preload="auto" poster={card.thumbnailUrl}
+            selfUrl && <video ref={videoRef} src={selfUrl} controls autoPlay playsInline preload="auto" poster={card.thumbnailUrl}
+                              onLoadedMetadata={(event) => {
+                                if (resumeAt.current) event.currentTarget.currentTime = resumeAt.current;
+                                resumeAt.current = 0;
+                              }}
                               onError={() => setFailed(true)} onTimeUpdate={onSelfTime}
                               onEnded={() => recordPlay(card.publicId, true)} className="h-full w-full" />
           ) : (
@@ -127,6 +147,18 @@ export default function VideoPlayerModal({ card, onClose, actions }) {
             {card.creator.avatarUrl && <img src={card.creator.avatarUrl} alt="" className="h-8 w-8 rounded-full object-cover" />}
             {card.creator.displayName}
           </a>
+          {ownPlayer && languages.length > 1 && (
+            <label className="flex items-center gap-2 text-sm font-semibold text-slate-300">
+              <Languages size={15} className="text-purple-300" />
+              Language
+              <select value={language} onChange={(event) => chooseLanguage(event.target.value)}
+                      className="flex-1 rounded-lg bg-white/[0.06] px-2 py-1.5 text-sm text-white ring-1 ring-white/10">
+                {languages.map((option) => (
+                  <option key={option.code || "original"} value={option.code || ""} className="bg-slate-900">{option.label}</option>
+                ))}
+              </select>
+            </label>
+          )}
           <LikeButton card={card} />
           {actions}
           {!ownPlayer && (
