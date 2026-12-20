@@ -39,6 +39,7 @@ export function initialFinish(film, shotCount) {
   // look and lettering, and the look's own place and size.
   const looks = saved.map((line) => ({
     style: line?.style || null, font: line?.font || null, position: line?.position || null, size: line?.size || null,
+    colour: line?.colour || null,
   }));
   return {
     // Films from before finishing existed report CUT, so a cut is not carried forward -- soft
@@ -65,6 +66,7 @@ export function finishRequest(finish) {
         font: finish.looks?.[index]?.font || null,
         position: finish.looks?.[index]?.position || null,
         size: finish.looks?.[index]?.size || null,
+        colour: finish.looks?.[index]?.colour || null,
       }))
       .filter((line) => line.text)
     : [];

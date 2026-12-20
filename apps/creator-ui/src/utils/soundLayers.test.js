@@ -83,3 +83,15 @@ test("delivery cues go in at the cursor, add their pause to the length and stay 
   assert.equal(estimate("one two [long pause] three"), Math.round((estimate("one two three") + 1.2) * 10) / 10);
   assert.equal(estimate("[laughs]"), 0);
 });
+
+test("cast members with a voice are offered first, and a shot's own line and music are flagged", async () => {
+  const { castVoices, existingAudioNotes } = await import("./soundLayers.js");
+  assert.deepEqual(castVoices([{ displayName: "Meera", clonedVoiceId: "v1" }, { displayName: "No voice" }]),
+    [{ providerVoiceId: "v1", displayName: "Meera", cast: true }]);
+  const shot = { shotType: "DIALOGUE", scriptLine: "Aaj meri shaadi hai" };
+  assert.equal(existingAudioNotes({ kind: "DIALOGUE", shot, dub: { audioUrl: "x" } }).length, 1);
+  assert.match(existingAudioNotes({ kind: "DIALOGUE", shot, dub: { audioUrl: "x" } })[0], /voiced into its clip/);
+  assert.deepEqual(existingAudioNotes({ kind: "DIALOGUE", shot: { shotType: "ACTION", scriptLine: "She walks in" } }), []);
+  assert.equal(existingAudioNotes({ kind: "MUSIC", shot, shotMusic: { signedUrl: "m" }, score: { signedUrl: "s" } }).length, 2);
+  assert.deepEqual(existingAudioNotes({ kind: "SOUND_EFFECT", shot, shotMusic: { signedUrl: "m" } }), []);
+});

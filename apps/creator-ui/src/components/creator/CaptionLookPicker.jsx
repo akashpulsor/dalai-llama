@@ -87,7 +87,7 @@ export default function CaptionLookPicker({ style, font, onChange, disabled, inh
  * the real face. {@code motion} replays that entrance each time the text, look or motion changes;
  * {@code scale} enlarges it, e.g. drawn over the video itself.
  */
-export function CaptionSample({ text, style = "REEL", font = null, filmFont = null, motion = null, scale = 1 }) {
+export function CaptionSample({ text, style = "REEL", font = null, filmFont = null, motion = null, scale = 1, colour = null }) {
   React.useEffect(() => { loadCaptionFonts(); }, []);
   const face = resolveCaptionFont(style, font, filmFont, text);
   const look = PREVIEW[style] || PREVIEW.REEL;
@@ -102,7 +102,7 @@ export function CaptionSample({ text, style = "REEL", font = null, filmFont = nu
         fontWeight: face.weight || 400,
         fontSize: (look.large ? 26 : look.small ? 14 : 20) * scale,
         lineHeight: 1.25,
-        color: look.color,
+        color: colour || look.color,
         textShadow: look.textShadow,
         background: look.background,
         padding: look.padding,

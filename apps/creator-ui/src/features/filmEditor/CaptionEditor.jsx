@@ -158,6 +158,7 @@ export default function CaptionEditor({ projectId, film, cuts, activeIndex, fini
                 {look.own ? "Its own look — the film's look no longer changes it." : "Film's: follows the film's look."}
               </p>
               <CaptionPlacement position={finish.looks?.[lineIndex]?.position || null} size={finish.looks?.[lineIndex]?.size || null}
+                                colour={finish.looks?.[lineIndex]?.colour || null}
                                 disabled={disabled || !finish.captionsOn || !text.trim()}
                                 onChange={(patch) => setLook(patch)} />
             </div>

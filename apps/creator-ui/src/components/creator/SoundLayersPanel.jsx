@@ -11,8 +11,13 @@ import {
   useListSoundLayersQuery,
   useUpdateSoundLayerMutation,
   useUploadSoundLayerMutation,
+  useListCastProfilesQuery,
+  useListPreProductionShotsQuery,
+  useGetClonedVoiceAudioQuery,
+  useGetShotBackgroundMusicQuery,
+  useGetProjectScoreQuery,
 } from "../../api/creatorEndpoints.js";
-import { captionWords, estimateSpokenSeconds, insertCue, isSoundLayerPending, SPOKEN_CUES, msToSeconds, secondsToMs, shotPlacement, soundFit } from "../../utils/soundLayers.js";
+import { castVoices, existingAudioNotes, captionWords, estimateSpokenSeconds, insertCue, isSoundLayerPending, SPOKEN_CUES, msToSeconds, secondsToMs, shotPlacement, soundFit } from "../../utils/soundLayers.js";
 import { EMOTIONS } from "../../utils/captionLooks.js";
 import BuiltinVoicePicker from "./BuiltinVoicePicker.jsx";
 import CaptionLookPicker from "./CaptionLookPicker.jsx";
@@ -39,7 +44,17 @@ export default function SoundLayersPanel({ projectId, shot }) {
   const [uploadLayer, { isLoading: uploading }] = useUploadSoundLayerMutation();
   const [updateLayer] = useUpdateSoundLayerMutation();
   const [deleteLayer] = useDeleteSoundLayerMutation();
-  const { data: voices = [] } = useListBuiltinVoicesQuery();
+  const { data: builtinVoices = [] } = useListBuiltinVoicesQuery();
+  // The cast's own voices come first: a line is usually said by someone in the film.
+  const { data: castProfiles = [] } = useListCastProfilesQuery({ projectId }, { skip: !projectId });
+  const cast = castVoices(castProfiles);
+  const voices = [...cast, ...builtinVoices];
+  const [otherVoice, setOtherVoice] = React.useState(false);
+  // What the shot already carries from the video page, so nothing is doubled by accident.
+  const { data: shots = [] } = useListPreProductionShotsQuery(projectId, { skip: !projectId });
+  const { currentData: dubs = [] } = useGetClonedVoiceAudioQuery(projectId, { skip: !projectId });
+  const { currentData: shotMusic } = useGetShotBackgroundMusicQuery(shot.id, { skip: !shot.id });
+  const { currentData: score } = useGetProjectScoreQuery(projectId, { skip: !projectId });
   const [kind, setKind] = React.useState("DIALOGUE");
   const [voice, setVoice] = React.useState(null);
   const [emotion, setEmotion] = React.useState("natural");
@@ -66,6 +81,12 @@ export default function SoundLayersPanel({ projectId, shot }) {
     dispatch(showFlash({ message: error?.data?.message || fallback, type: "error" }));
 
   const dialogue = kind === "DIALOGUE";
+  const existing = existingAudioNotes({
+    kind, shot: shots.find((candidate) => candidate.id === shot.id), dub: dubs.find((audio) => audio.shotId === shot.id),
+    shotMusic, score,
+  });
+  // A line must end inside the film: the render cuts whatever runs past its end.
+  const pastFilmEnd = draftFit?.level === "error" && !!placement.filmSeconds;
   const dialogueFields = () => (dialogue ? {
     voiceId: voice?.providerVoiceId,
     emotion: emotion === "natural" ? undefined : emotion,
@@ -189,7 +210,24 @@ export default function SoundLayersPanel({ projectId, shot }) {
         </div>
         {dialogue && (
           <div className="space-y-1.5 rounded border border-sky-400/15 bg-sky-500/[0.03] p-2">
-            <BuiltinVoicePicker selectedVoiceId={voice?.providerVoiceId} onSelect={setVoice} label="Voice" showFaceImage={false} />
+            <div className="flex flex-wrap items-center gap-1" aria-label="Who says it">
+              <span className="text-[10px] font-semibold text-slate-400">Who says it:</span>
+              {cast.map((member) => (
+                <button key={member.providerVoiceId} type="button" onClick={() => { setVoice(member); setOtherVoice(false); }}
+                        className={`rounded border px-2 py-0.5 text-[10px] font-bold ${voice?.providerVoiceId === member.providerVoiceId && !otherVoice
+                          ? "border-sky-300/60 bg-sky-500/25 text-sky-50" : "border-white/10 text-slate-300 hover:text-white"}`}>
+                  {member.displayName}
+                </button>
+              ))}
+              <button type="button" onClick={() => setOtherVoice(true)}
+                      className={`rounded border px-2 py-0.5 text-[10px] font-bold ${otherVoice || !cast.length ? "border-sky-300/60 bg-sky-500/25 text-sky-50" : "border-white/10 text-slate-300"}`}>
+                Another voice
+              </button>
+              {!cast.length && <span className="w-full text-[10px] text-slate-500">No one in the cast has a voice yet — give them one in the Cast tab, or pick a voice below.</span>}
+            </div>
+            {(otherVoice || !cast.length) && (
+              <BuiltinVoicePicker selectedVoiceId={voice?.providerVoiceId} onSelect={setVoice} label="Voice" showFaceImage={false} defaultLanguage="hi-IN" />
+            )}
             <label className="flex items-center gap-2 text-[10px] font-semibold text-slate-400">
               Emotion
               <select value={emotion} onChange={(e) => setEmotion(e.target.value)} className="creator-input px-1.5 py-0.5 text-[11px]">
@@ -224,11 +262,11 @@ export default function SoundLayersPanel({ projectId, shot }) {
         <div className="flex gap-2">
           <input ref={promptRef} value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder={KIND[kind].placeholder}
             className="creator-input flex-1 px-2.5 py-1.5 text-[11px]" />
-          <button type="button" disabled={busy || !prompt.trim() || secondsToMs(startAt) == null || (dialogue && !voice)} onClick={handleGenerate}
-            title={dialogue && !voice ? "Choose a voice first" : undefined}
+          <button type="button" disabled={busy || !prompt.trim() || secondsToMs(startAt) == null || (dialogue && !voice) || (dialogue && pastFilmEnd)} onClick={handleGenerate}
+            title={dialogue && !voice ? "Choose who says it first" : dialogue && pastFilmEnd ? "This line runs past the end of the film — shorten it or start it earlier" : undefined}
             className="flex items-center gap-1 rounded-md border border-purple-400/40 bg-purple-500/15 px-2.5 py-1 text-[10px] font-bold text-purple-100 disabled:opacity-50">
             {generating ? <Loader2 size={11} className="animate-spin" /> : <Sparkles size={11} />}
-            {generating ? "Generating…" : `${dialogue ? "Speak" : "Generate"}${draftFit?.level === "error" ? " anyway" : ""}`}
+            {generating ? "Generating…" : `${dialogue ? "Speak" : "Generate"}${draftFit?.level === "error" && !dialogue ? " anyway" : ""}`}
           </button>
           <input ref={fileRef} type="file" accept="audio/*" className="hidden" onChange={(e) => handleUpload(e.target.files?.[0])} />
           <button type="button" disabled={busy} onClick={() => fileRef.current?.click()}
@@ -238,6 +276,11 @@ export default function SoundLayersPanel({ projectId, shot }) {
             {dialogue ? "Upload recording" : kind === "MUSIC" ? "Upload music" : "Upload sound"}
           </button>
         </div>
+        {existing.map((note) => (
+          <p key={note} className="flex gap-1 rounded border border-amber-400/25 bg-amber-500/10 px-2 py-1 text-[10px] text-amber-100">
+            <AlertTriangle size={11} className="mt-0.5 shrink-0" /> {note}
+          </p>
+        ))}
         {dialogue && draftSeconds > 0 && !draftFit && (
           <p className="text-[10px] text-slate-500">About {draftSeconds} s to say — fits.</p>
         )}

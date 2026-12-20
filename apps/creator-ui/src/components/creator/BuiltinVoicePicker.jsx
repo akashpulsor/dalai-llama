@@ -31,13 +31,15 @@ export default function BuiltinVoicePicker({
   // The face image belongs to casting a character, not to choosing who says one line. The shot
   // page reuses the dropdowns and the preview and leaves it off.
   showFaceImage = true,
+  // The language the list opens on ("hi-IN" puts Indian voices first); "" shows every language.
+  defaultLanguage = "",
 }) {
   const { data: voices = [], isLoading } = useListBuiltinVoicesQuery();
   const { data: dialogueLanguages = [] } = useListDialogueLanguagesQuery();
 
   const suggestedGender = normalizeGender(gender);
   const [activeGender, setActiveGender] = useState(suggestedGender || "MALE");
-  const [activeLanguage, setActiveLanguage] = useState(""); // "" = any language
+  const [activeLanguage, setActiveLanguage] = useState(defaultLanguage); // "" = any language
   const audioRef = useRef(null);
   const fileInputRef = useRef(null);
   const [playingVoiceId, setPlayingVoiceId] = useState(null);

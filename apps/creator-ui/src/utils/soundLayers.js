@@ -109,3 +109,30 @@ export function soundFit({ shotStart = 0, shotEnd = null, filmSeconds = null }, 
   }
   return null;
 }
+
+/** The project's cast members who have a voice (a built-in one picked for them or a clone of their
+ * sample), as voices a dialogue line can be spoken in. */
+export function castVoices(profiles = []) {
+  return profiles
+    .filter((profile) => profile?.clonedVoiceId)
+    .map((profile) => ({ providerVoiceId: profile.clonedVoiceId, displayName: profile.displayName, cast: true }));
+}
+
+/**
+ * What a shot already carries from the video page, so a line or music added in the editor does not
+ * double it: its spoken line (voiced into the clip), its own background music, and the film's score.
+ */
+export function existingAudioNotes({ kind, shot, dub, shotMusic, score }) {
+  const notes = [];
+  const line = (shot?.voiceOver || (shot?.shotType === "DIALOGUE" ? shot?.scriptLine : "") || "").trim();
+  if (kind === "DIALOGUE" && line) {
+    notes.push(`This shot already has a spoken line from the video page${dub?.audioUrl || dub?.audioDataUri ? ", voiced into its clip" : ""}: “${line}”. A new line here plays over it — change that line on the video page instead, or keep this one short and apart.`);
+  }
+  if (kind === "MUSIC" && shotMusic?.signedUrl) {
+    notes.push("This shot already has its own background music from the video page, mixed into its clip. New music here plays on top of it.");
+  }
+  if (kind === "MUSIC" && score?.signedUrl) {
+    notes.push("The film's score already plays under every shot. Music here adds to it — regenerate the score instead to change the film's music.");
+  }
+  return notes;
+}

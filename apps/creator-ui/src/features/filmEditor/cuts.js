@@ -51,6 +51,7 @@ export function lineLook(finish, index) {
     font: own.font || finish?.captionFont || null,
     position: own.position || null,
     size: own.size || null,
+    colour: own.colour || null,
     own: !!(own.style || own.font),
   };
 }
@@ -68,6 +69,20 @@ export const CAPTION_SIZES = [
   { value: null, label: "M", scale: 1 },
   { value: "LARGE", label: "L", scale: 1.3 },
   { value: "XL", label: "XL", scale: 1.6 },
+];
+
+/** Caption colours offered: the look's own, then colours that read on film. */
+export const CAPTION_COLOURS = [
+  { value: null, label: "Look's own" },
+  { value: "#FFFFFF", label: "White" },
+  { value: "#FFF4D6", label: "Cream" },
+  { value: "#FFD166", label: "Gold" },
+  { value: "#FFE14D", label: "Yellow" },
+  { value: "#FF8FB1", label: "Pink" },
+  { value: "#E63946", label: "Red" },
+  { value: "#7FD8FF", label: "Sky" },
+  { value: "#9BE564", label: "Green" },
+  { value: "#111111", label: "Black" },
 ];
 
 export const sizeScale = (size) => CAPTION_SIZES.find((option) => option.value === (size || null))?.scale || 1;
@@ -99,7 +114,7 @@ export function captionsToBurn(film, finish) {
     .filter(({ text, shotNumber, look }) => {
       const burned = film?.captions?.find((line) => line.shotNumber === shotNumber);
       return text !== (burned?.text || "")
-        || (text && ["style", "font", "position", "size"].some((key) => (look[key] || null) !== (burned?.[key] || null)));
+        || (text && ["style", "font", "position", "size", "colour"].some((key) => (look[key] || null) !== (burned?.[key] || null)));
     })
     .map(({ shotNumber }) => shotNumber);
 }

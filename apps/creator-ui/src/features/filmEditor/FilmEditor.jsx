@@ -105,9 +105,10 @@ export default function FilmEditor({ initialProjectId, onRepair, dubsLocked = fa
                      className="h-full w-full object-contain" aria-label="The combined film" />
               {previewCaption && (
                 <div className={`pointer-events-none absolute inset-x-4 flex flex-col gap-1 ${placementClass(previewLook.position)}`}>
-                  <CaptionSample key={`${active.shotNumber}-${previewLook.position}-${previewLook.size}`} text={previewCaption}
+                  <CaptionSample key={`${active.shotNumber}-${previewLook.position}-${previewLook.size}-${previewLook.colour}`} text={previewCaption}
                                  style={previewLook.style} font={previewLook.font}
-                                 motion={finish.captionMotion || "LOOK"} scale={1.25 * sizeScale(previewLook.size)} />
+                                 motion={finish.captionMotion || "LOOK"} scale={1.25 * sizeScale(previewLook.size)}
+                                 colour={previewLook.colour} />
                   <span className="rounded bg-black/60 px-1.5 py-0.5 text-[9px] font-black uppercase text-amber-200">Preview · recombine to keep</span>
                 </div>
               )}
