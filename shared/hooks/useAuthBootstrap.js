@@ -11,7 +11,9 @@ import {
   getAccessToken,
   isTokenExpired,
   clearAuthState,
+  redirectToKeycloakLogin,
 } from "./keycloakApi.js";
+import { isStaleLogin, recoverStaleLogin } from "./staleLogin.js";
 
 /**
  * @typedef {"loading"|"authenticated"|"unauthenticated"} AuthStatus
@@ -135,6 +137,24 @@ export const useAuthBootstrap = (options = {}) => {
         setStatus("unauthenticated");
 
       } catch (e) {
+        if (isStaleLogin(e)) {
+          const token = getAccessToken();
+          const user = getUser();
+          const signedIn = Boolean(token && user && !isTokenExpired(token));
+          const next = recoverStaleLogin({ storage: sessionStorage, now: Date.now(), signedIn });
+          console.warn("[Auth] Stale sign-in callback:", next);
+          if (next === "resume") {
+            window.history.replaceState({}, "", window.location.pathname);
+            dispatch(setUser({ user, token }));
+            setStatus("authenticated");
+            return;
+          }
+          if (next === "retry") {
+            clearAuthState();
+            await redirectToKeycloakLogin();
+            return;
+          }
+        }
         console.error("[Auth] Bootstrap error:", e);
         const err = /** @type {{ data?: string, message?: string }} */ (e);
         setError(err.data || err.message || "Authentication failed");

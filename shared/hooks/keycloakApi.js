@@ -296,13 +296,13 @@ export const keycloakApi = createApi({
           const storedState = sessionStorage.getItem(OAUTH_STATE_KEY);
           if (!storedState || state !== storedState) {
             return {
-              error: { status: 400, data: "Invalid state - CSRF detected" },
+              error: { status: 400, data: "Invalid state - CSRF detected", stale: true },
             };
           }
 
           const codeVerifier = sessionStorage.getItem(PKCE_VERIFIER_KEY);
           if (!codeVerifier) {
-            return { error: { status: 400, data: "Missing code verifier" } };
+            return { error: { status: 400, data: "Missing code verifier", stale: true } };
           }
 
           const { url, realm, clientId, redirectUri } = resolveKeycloakConfig();
