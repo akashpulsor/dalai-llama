@@ -11,7 +11,7 @@ import type {
   EventRsvpSummary, EventView, GroupRequest, GroupView, GuestRequest, GuestView, HandleCheckView, InvitationSummaryView,
   InvitationView, InvitesError, MediaKind, MediaView, OpenRequestView, PaymentPurpose,
   PaymentResultView, PortraitJobView, PricingView, TemplateKind, TemplateView, UpdateInvitationRequest, Uuid,
-  VideoJobView, WalletView, CardPlan,
+  VideoJobView, WalletView, CardPlan, CardCaption, CardVideoView,
 } from "./types.js";
 
 /** Who the creator app is in the studio. */
@@ -147,6 +147,11 @@ export interface InvitesClient {
   portraits(id: Uuid): Promise<PortraitJobView[]>;
   orderVideo(id: Uuid, templateCode: string, idempotencyKey: string): Promise<VideoJobView>;
   videos(id: Uuid): Promise<VideoJobView[]>;
+
+  /** The card as a video: its words, payment and latest make (paid by Razorpay, not the wallet). */
+  cardVideo(id: Uuid): Promise<CardVideoView>;
+  saveCardVideo(id: Uuid, captions: CardCaption[]): Promise<CardVideoView>;
+  makeCardVideo(id: Uuid): Promise<CardVideoView>;
 }
 
 /** The studio client for one role. The response types are the backend DTOs (./types.ts); the
@@ -223,6 +228,9 @@ export function createInvitesClient(role: StudioRole, transport: Transport = sha
     orderVideo: (id, templateCode, idempotencyKey) =>
       send("POST", inv(id, "/videos"), { templateCode, idempotencyKey }, { timeoutMs: PAYMENT_TIMEOUT_MS }),
     videos: (id) => send("GET", inv(id, "/videos")),
+    cardVideo: (id) => send("GET", inv(id, "/card-video")),
+    saveCardVideo: (id, captions) => send("PUT", inv(id, "/card-video"), { captions }),
+    makeCardVideo: (id) => send("POST", inv(id, "/card-video/render")),
   };
 }
 

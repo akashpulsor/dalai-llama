@@ -19,7 +19,7 @@ export type JobStatus = (typeof JobStatus)[keyof typeof JobStatus];
 export const RsvpAnswer = { YES: "YES", NO: "NO", MAYBE: "MAYBE" } as const;
 export type RsvpAnswer = (typeof RsvpAnswer)[keyof typeof RsvpAnswer];
 
-export const PaymentPurpose = { CARD: "CARD", UPGRADE: "UPGRADE", EXTEND: "EXTEND", WALLET: "WALLET" } as const;
+export const PaymentPurpose = { CARD: "CARD", UPGRADE: "UPGRADE", EXTEND: "EXTEND", WALLET: "WALLET", CARD_VIDEO: "CARD_VIDEO" } as const;
 export type PaymentPurpose = (typeof PaymentPurpose)[keyof typeof PaymentPurpose];
 
 export const PaymentStatus = { CREATED: "CREATED", PAID: "PAID", FAILED: "FAILED" } as const;
@@ -330,6 +330,32 @@ export interface VideoJobView {
   error: string | null;
   createdAt: IsoDateTime;
   finishedAt: IsoDateTime | null;
+}
+
+// ---- the card as a video (CardVideoDtos) -------------------------------------------------------
+
+/** A line of words on the card's video: shown from {@code at} seconds, for {@code for} seconds. */
+export interface CardCaption {
+  text: string;
+  at: number;
+  for: number;
+}
+
+export type CardVideoStatus = "DRAFT" | "QUEUED" | "DONE" | "FAILED";
+
+export interface CardVideoView {
+  captions: CardCaption[];
+  paid: boolean;
+  pricePaise: Paise;
+  status: CardVideoStatus;
+  /** The finished MP4 (downloads as a file), once DONE. */
+  videoUrl: string | null;
+  rendersLeft: number;
+  error: string | null;
+  finishedAt: IsoDateTime | null;
+  /** The card playing itself, for the editor's phone; only from GET. */
+  previewUrl: string | null;
+  hasMusic: boolean;
 }
 
 // ---- money (WalletDtos, PaymentDtos) ----------------------------------------------------------
