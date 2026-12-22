@@ -4,7 +4,7 @@ import { useDispatch } from "react-redux";
 import { Layers, Loader2, Send } from "lucide-react";
 import { showFlash } from "@dalaillama/shared-store";
 import { usePublishFilmMutation, useRenameFilmVersionMutation } from "../../api/creatorEndpoints.js";
-import { versionLabel } from "./filmVersions.js";
+import { baseVersionOf, versionLabel } from "./filmVersions.js";
 
 /**
  * Which version of the film is on screen, and its name. Every combine is a version with its own id;
@@ -47,7 +47,7 @@ export default function FilmVersionPicker({ projectId, film, versions, onView, v
           <select value={film?.renderId || ""} onChange={(event) => onView(event.target.value)}
                   className="creator-input px-2 py-1 text-xs normal-case">
             {versions.map((version, index) => (
-              <option key={version.renderId} value={version.renderId}>{versionLabel(version, versions.length - index)}</option>
+              <option key={version.renderId} value={version.renderId}>{versionLabel(version, versions.length - index, baseVersionOf(versions))}</option>
             ))}
           </select>
         </label>

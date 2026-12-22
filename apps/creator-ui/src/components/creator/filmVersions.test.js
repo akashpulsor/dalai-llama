@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { versionLabel } from "./filmVersions.js";
+import { baseVersionOf, versionLabel } from "./filmVersions.js";
 
 const read = (file) => readFileSync(new URL(file, import.meta.url), "utf8");
 
@@ -18,9 +18,29 @@ test("both the project page and the editor pick versions, name them and combine 
   assert.match(hook, /useListFilmVersionsQuery\(projectId/);
   assert.match(hook, /versionName: name/);
   assert.match(read("./FilmAssemblyBar.jsx"), /<FilmVersionPicker projectId=\{projectId\}/);
-  assert.match(read("../../features/filmEditor/FilmEditor.jsx"), /<FilmVersionPicker projectId=\{projectId\} film=\{film\} versions=\{filmVersions\} onView=\{viewFilmVersion\} showPublish/);
+  assert.match(read("../../features/filmEditor/FilmEditor.jsx"), /<FilmVersionsBox projectId=\{projectId\} film=\{film\} versions=\{filmVersions\} onView=\{viewFilmVersion\}/);
+  assert.match(read("../../features/filmEditor/FilmVersionsBox.jsx"), /<FilmVersionPicker projectId=\{projectId\} film=\{film\} versions=\{versions\} onView=\{onView\} showPublish/);
 });
 
 test("the AI editor plans and makes the film's score with the project page's music panel", () => {
   assert.match(read("../../features/filmEditor/FilmEditor.jsx"), /<MusicPlanPanel projectId=\{projectId\} shotsReady \/>/);
+});
+
+test("the base film is the first version that finished; a failed or unfinished first join is skipped", () => {
+  const versions = [
+    { renderId: "c", status: "COMPLETED" },
+    { renderId: "b", status: "COMPLETED" },
+    { renderId: "a", status: "FAILED" },
+  ];
+  assert.equal(baseVersionOf(versions).renderId, "b");
+  assert.equal(baseVersionOf([{ renderId: "x", status: "QUEUED" }]), null);
+  assert.match(versionLabel({ renderId: "b", status: "COMPLETED" }, 2, { renderId: "b" }), /^Base · Version 2$/);
+});
+
+test("the AI editor's box shows the base film, starts a version from it, saves and publishes", () => {
+  const box = read("../../features/filmEditor/FilmVersionsBox.jsx");
+  assert.match(box, /Start from base/);
+  assert.match(box, /onView\(base\.renderId\)/);
+  assert.match(box, /Save as a new version/);
+  assert.match(box, /<PublishToProfileDialog projectId=\{projectId\}/);
 });

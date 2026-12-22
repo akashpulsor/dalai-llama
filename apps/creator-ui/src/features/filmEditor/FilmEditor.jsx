@@ -1,13 +1,12 @@
 // @ts-nocheck
 import React from "react";
-import { AlertTriangle, Film, Loader2 } from "lucide-react";
+import { AlertTriangle, Loader2 } from "lucide-react";
 import {
   useListFilmDubsQuery,
   useListPreProductionProjectsQuery,
   useListProjectClipsQuery,
 } from "../../api/creatorEndpoints.js";
 import FilmFinishOptions from "../../components/creator/FilmFinishOptions.jsx";
-import FilmVersionPicker from "../../components/creator/FilmVersionPicker.jsx";
 import MusicPlanPanel from "../../components/creator/MusicPlanPanel.jsx";
 import useFilmCombine from "../../components/creator/useFilmCombine.js";
 import { CaptionSample } from "../../components/creator/CaptionLookPicker.jsx";
@@ -15,6 +14,7 @@ import CaptionEditor from "./CaptionEditor.jsx";
 import CutList from "./CutList.jsx";
 import CutTimeline from "./CutTimeline.jsx";
 import LanguageVersions from "./LanguageVersions.jsx";
+import FilmVersionsBox from "./FilmVersionsBox.jsx";
 import { playableVersions } from "./dubs.js";
 import { captionsToBurn, captionLookChanged, changedSinceJoin, cutAt, cutsOf, lineLook, placementClass, sizeScale } from "./cuts.js";
 
@@ -155,14 +155,9 @@ export default function FilmEditor({ initialProjectId, onRepair, dubsLocked = fa
           )}
           {finish && <FilmFinishOptions value={finish} onChange={setFinish} disabled={joining} showLines={cuts.length === 0}
                                        showCaptions={cuts.length === 0} stacked />}
-          <FilmVersionPicker projectId={projectId} film={film} versions={filmVersions} onView={viewFilmVersion} showPublish
-                             versionName={versionName} onVersionName={setVersionName} disabled={joining} />
-          <button type="button" onClick={combine} disabled={!ready || joining} title={disabledReason || undefined}
-                  className="creator-primary flex min-h-10 w-full items-center justify-center gap-2 text-sm font-black text-white disabled:cursor-not-allowed disabled:opacity-50">
-            {joining ? <Loader2 size={15} className="animate-spin" /> : <Film size={15} />}
-            {joining ? "Combining…" : film ? "Combine as a new version" : "Combine into one video"}
-          </button>
-          {!ready && disabledReason && <p className="text-[11px] font-bold text-amber-200/90">{disabledReason}</p>}
+          <FilmVersionsBox projectId={projectId} film={film} versions={filmVersions} onView={viewFilmVersion}
+                           versionName={versionName} onVersionName={setVersionName} combine={combine}
+                           ready={ready} joining={joining} disabledReason={disabledReason} />
         </aside>
       </div>
     </section>
