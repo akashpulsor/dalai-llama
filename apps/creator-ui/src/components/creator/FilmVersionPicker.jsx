@@ -12,7 +12,7 @@ import { baseVersionOf, versionLabel } from "./filmVersions.js";
  * the one published last is what the client and the profile see. Shared by the project page's film
  * bar and the AI editor.
  */
-export default function FilmVersionPicker({ projectId, film, versions, onView, versionName, onVersionName, disabled, showPublish = false }) {
+export default function FilmVersionPicker({ projectId, film, versions, onView, versionName, onVersionName, disabled, showPublish = false, viewOnly = false }) {
   const dispatch = useDispatch();
   const [rename] = useRenameFilmVersionMutation();
   const [publish, publishState] = usePublishFilmMutation();
@@ -52,7 +52,7 @@ export default function FilmVersionPicker({ projectId, film, versions, onView, v
           </select>
         </label>
       )}
-      {film?.renderId && (
+      {film?.renderId && !viewOnly && (
         <label className="flex flex-col gap-1 text-[10px] font-black uppercase tracking-normal text-slate-500">
           This version's name
           <input value={name} maxLength={80} onChange={(event) => setName(event.target.value)} onBlur={saveName}
@@ -60,12 +60,12 @@ export default function FilmVersionPicker({ projectId, film, versions, onView, v
                  placeholder="e.g. Invitation" className="creator-input px-2 py-1 text-xs normal-case" />
         </label>
       )}
-      <label className="flex flex-col gap-1 text-[10px] font-black uppercase tracking-normal text-slate-500 sm:col-span-2">
+      {!viewOnly && <label className="flex flex-col gap-1 text-[10px] font-black uppercase tracking-normal text-slate-500 sm:col-span-2">
         Name for the next version
         <input value={versionName} maxLength={80} disabled={disabled} onChange={(event) => onVersionName(event.target.value)}
                placeholder="Optional — e.g. Bridal. Combining makes a new version; the published one stays as it is."
                className="creator-input px-2 py-1 text-xs normal-case" />
-      </label>
+      </label>}
       {showPublish && film?.status === "COMPLETED" && film?.videoUrl && (
         <button type="button" onClick={togglePublish} disabled={publishState.isLoading}
                 className={`flex min-h-8 items-center justify-center gap-1.5 rounded-md px-3 text-[11px] font-black disabled:opacity-60 sm:col-span-2 ${

@@ -44,3 +44,14 @@ test("the AI editor's box shows the base film, starts a version from it, saves a
   assert.match(box, /Save as a new version/);
   assert.match(box, /<PublishToProfileDialog projectId=\{projectId\}/);
 });
+
+test("the video page shows the base film and only watches versions; making, saving and publishing them is the AI editor's", () => {
+  const bar = read("./FilmAssemblyBar.jsx");
+  assert.match(bar, /view\(base\.renderId\)/, "the base film is shown first");
+  assert.match(bar, /<FilmVersionPicker [^>]*viewOnly \/>/);
+  assert.match(bar, /\{!hasFilm && \(\s*<button[\s\S]*Combine into the base film/, "only the base film is combined here");
+  assert.doesNotMatch(bar, /PublishToProfileDialog|handlePublish|Publish to my profile/);
+  const picker = read("./FilmVersionPicker.jsx");
+  assert.match(picker, /film\?\.renderId && !viewOnly/);
+  assert.match(picker, /\{!viewOnly && <label/);
+});

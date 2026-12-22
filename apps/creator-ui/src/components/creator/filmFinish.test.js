@@ -14,7 +14,7 @@ test("the transitions offered are exactly post-production's FilmTransition value
 test("a finished film opens its project in the AI editor's film mode", () => {
   const bar = read("./FilmAssemblyBar.jsx");
   assert.match(bar, /navigate\("\/editor", \{ state: \{ filmProjectId: projectId \} \}\)/);
-  assert.match(bar, /Edit in AI editor/);
+  assert.match(bar, /Make versions in the AI editor/);
   const page = read("../../pages/PatchEditorPage.jsx");
   assert.match(page, /<FilmEditor initialProjectId=\{location\.state\?\.filmProjectId\}/);
 });

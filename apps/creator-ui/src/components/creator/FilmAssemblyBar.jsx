@@ -1,13 +1,11 @@
 // @ts-nocheck
 import React from "react";
 import { useDispatch } from "react-redux";
-import { AlertTriangle, Download, Film, Loader2, Send, Sparkles, Upload, UserCircle, Wand2 } from "lucide-react";
+import { AlertTriangle, Download, Film, Loader2, Sparkles, Upload, Wand2 } from "lucide-react";
 import { showFlash } from "@dalaillama/shared-store";
 import ShotCanvasPlayer from "./ShotCanvasPlayer.jsx";
-import { Link, useNavigate } from "react-router-dom";
-import { useGetMyShowcaseQuery } from "../../api/showcaseEndpoints.js";
-import PublishToProfileDialog from "../showcase/PublishToProfileDialog.jsx";
-import { filmOnProfile } from "../showcase/filmItems.js";
+import { useNavigate } from "react-router-dom";
+import { baseVersionOf } from "./filmVersions.js";
 import FilmFinishOptions from "./FilmFinishOptions.jsx";
 import FilmVersionPicker from "./FilmVersionPicker.jsx";
 import useFilmCombine, { waitForFilm } from "./useFilmCombine.js";
@@ -15,12 +13,12 @@ import {
   useGetGenerationSavingsQuery,
   useUpscaleFilmMutation,
   useListProjectClipsQuery,
-  usePublishFilmMutation,
   useUploadFilmEditMutation,
 } from "../../api/creatorEndpoints.js";
 
 /**
- * The last step: join every shot into one film, then show it to the client.
+ * The last step: join every shot into one film -- the base film. Versions of it are made, named,
+ * saved and published in the AI editor; here the base film shows, and a dropdown watches the others.
  *
  * <p>The combine button is disabled until every shot has a video, and it says which ones do not --
  * a greyed-out control with no reason attached is the thing a creator has to guess their way
@@ -32,17 +30,18 @@ import {
  */
 
 export default function FilmAssemblyBar({ projectId, aspectRatio }) {
-  // Publishing puts the film on the creator's profile (thumbnail chosen first); sharing it to
-  // YouTube happens from there.
-  const [profileDialog, setProfileDialog] = React.useState(false);
-  const { data: profileItems = [] } = useGetMyShowcaseQuery();
-  // The project's film; a version on its own (sourceRenderId) is its own item.
-  const onProfile = filmOnProfile(profileItems, projectId);
   const dispatch = useDispatch();
   const {
     readiness, ready, disabledReason, film, refetchFilm, finish, setFinish, joining, combine: handleAssemble,
-    versions, view, versionName, setVersionName,
+    versions, view, versionName,
   } = useFilmCombine(projectId);
+  // The base film is what this page shows first; the dropdown watches any other version.
+  const base = baseVersionOf(versions);
+  const shownBase = React.useRef(false);
+  React.useEffect(() => {
+    if (base && !shownBase.current) { shownBase.current = true; view(base.renderId); }
+  }, [base, view]);
+  const hasFilm = versions.length > 0;
   const { data: currentClips = [] } = useListProjectClipsQuery(projectId, { skip: !projectId });
   const [upscaleFilm] = useUpscaleFilmMutation();
   const [upscaling, setUpscaling] = React.useState(false);
@@ -65,7 +64,6 @@ export default function FilmAssemblyBar({ projectId, aspectRatio }) {
     const inFilm = new Set(builtFrom);
     return currentClips.filter((clip) => !inFilm.has(clip.versionId)).length;
   }, [film?.sourceVersionIds, currentClips]);
-  const [publish, publishState] = usePublishFilmMutation();
   const [uploadEdit, uploadState] = useUploadFilmEditMutation();
   const fileRef = React.useRef(null);
   const navigate = useNavigate();
@@ -135,23 +133,6 @@ export default function FilmAssemblyBar({ projectId, aspectRatio }) {
     }
   };
 
-  const handlePublish = async () => {
-    try {
-      await publish({ projectId, renderId: film.renderId, published: !film.published }).unwrap();
-      dispatch(showFlash({
-        message: film.published
-          ? "Taken down — your client's review page no longer shows it."
-          : "Published — your client can watch it on their review page.",
-        type: "success",
-      }));
-    } catch (error) {
-      dispatch(showFlash({
-        message: error?.data?.message || "Could not change whether the client can see this",
-        type: "error",
-      }));
-    }
-  };
-
   if (!projectId) return null;
 
   return (
@@ -162,21 +143,31 @@ export default function FilmAssemblyBar({ projectId, aspectRatio }) {
         {readiness ? ` ${readiness.readyShots} of ${readiness.totalShots} shots have video.` : ""}
       </p>
 
-      {finish && <FilmFinishOptions value={finish} onChange={setFinish} disabled={joining} />}
-      <FilmVersionPicker projectId={projectId} film={film} versions={versions} onView={view}
-                         versionName={versionName} onVersionName={setVersionName} disabled={joining} />
+      {!hasFilm && finish && <FilmFinishOptions value={finish} onChange={setFinish} disabled={joining} />}
+      {hasFilm && (
+        <>
+          <FilmVersionPicker projectId={projectId} film={film} versions={versions} onView={view} versionName={versionName} viewOnly />
+          <p className="mt-1.5 text-[11px] leading-relaxed text-slate-400">
+            {film?.renderId === base?.renderId ? "This is the base film. " : ""}
+            Make a new version (cuts, captions, music), name it, save and publish it in the AI editor.
+          </p>
+        </>
+      )}
 
       <div className="mt-2.5 flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={handleAssemble}
-          disabled={!ready || joining}
-          title={disabledReason || undefined}
-          className="creator-primary flex min-h-9 items-center justify-center gap-2 px-4 text-xs font-black text-white disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {joining ? <Loader2 size={14} className="animate-spin" /> : <Film size={14} />}
-          {joining ? "Joining…" : "Combine into one video"}
-        </button>
+        {/* Only the base film is combined here; every later version is saved from the AI editor. */}
+        {!hasFilm && (
+          <button
+            type="button"
+            onClick={handleAssemble}
+            disabled={!ready || joining}
+            title={disabledReason || undefined}
+            className="creator-primary flex min-h-9 items-center justify-center gap-2 px-4 text-xs font-black text-white disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {joining ? <Loader2 size={14} className="animate-spin" /> : <Film size={14} />}
+            {joining ? "Joining…" : "Combine into the base film"}
+          </button>
+        )}
 
         {(canUpscale || upscaleRunning) && (
           <button
@@ -213,7 +204,7 @@ export default function FilmAssemblyBar({ projectId, aspectRatio }) {
             onClick={() => navigate("/editor", { state: { filmProjectId: projectId } })}
             className="flex min-h-9 items-center justify-center gap-2 rounded-md border border-sky-400/30 bg-sky-500/10 px-4 text-xs font-black text-sky-200 hover:text-sky-100"
           >
-            <Wand2 size={14} /> Edit in AI editor
+            <Wand2 size={14} /> Make versions in the AI editor
           </button>
         )}
 
@@ -230,43 +221,9 @@ export default function FilmAssemblyBar({ projectId, aspectRatio }) {
         )}
         <input ref={fileRef} type="file" accept="video/*" onChange={handleUpload} className="hidden" />
 
-        {film?.status === "COMPLETED" && film?.videoUrl && (
-          <button
-            type="button"
-            onClick={handlePublish}
-            disabled={publishState.isLoading}
-            className={`flex min-h-9 items-center justify-center gap-2 rounded-md px-4 text-xs font-black disabled:opacity-60 ${
-              film.published
-                ? "border border-white/10 bg-white/5 text-slate-200"
-                : "border border-purple-400/30 bg-purple-500/15 text-purple-200"
-            }`}
-          >
-            {publishState.isLoading ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
-            {film.published ? "Take down from review page" : "Publish to review page"}
-          </button>
-        )}
-
-        {/* The profile plays the version published last (the newest finished one until one is). */}
-        {film?.status === "COMPLETED" && (onProfile ? (
-          <Link
-            to="/profile#films"
-            className="flex min-h-9 items-center justify-center gap-2 rounded-md border border-emerald-400/30 bg-emerald-500/10 px-4 text-xs font-black text-emerald-100"
-          >
-            <UserCircle size={14} /> On your profile · share it from there
-          </Link>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setProfileDialog(true)}
-            className="flex min-h-9 items-center justify-center gap-2 rounded-md border border-emerald-400/30 bg-emerald-500/10 px-4 text-xs font-black text-emerald-100"
-          >
-            <UserCircle size={14} /> Publish to my profile
-          </button>
-        ))}
       </div>
-      {profileDialog && <PublishToProfileDialog projectId={projectId} onProfile={false} onClose={() => setProfileDialog(false)} />}
 
-      {!ready && disabledReason && (
+      {!hasFilm && !ready && disabledReason && (
         <p className="mt-1.5 text-[10px] font-bold text-amber-200/90">{disabledReason}</p>
       )}
 
@@ -277,8 +234,8 @@ export default function FilmAssemblyBar({ projectId, aspectRatio }) {
             {staleShotCount === 1
               ? "One shot has been re-cut since this film was made."
               : `${staleShotCount} shots have been re-cut since this film was made.`}{" "}
-            <span className="font-bold">Combine again</span> to put them in it — this video still has
-            the older cuts.
+            Save a new version in the <span className="font-bold">AI editor</span> to put them in it — this
+            video still has the older cuts.
           </p>
         </div>
       )}
