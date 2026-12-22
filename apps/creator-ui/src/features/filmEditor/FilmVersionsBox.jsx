@@ -57,7 +57,8 @@ export default function FilmVersionsBox({ projectId, film, versions, onView, ver
           <UserCircle size={14} /> Publish to my profile &amp; YouTube
         </button>
       )}
-      {profileDialog && <PublishToProfileDialog projectId={projectId} onProfile={false} onClose={() => setProfileDialog(false)} />}
+      {/* The version on screen goes on the profile as its own item; then share it to YouTube from the profile. */}
+      {profileDialog && <PublishToProfileDialog projectId={projectId} version={film} onProfile={false} onClose={() => setProfileDialog(false)} />}
     </div>
   );
 }

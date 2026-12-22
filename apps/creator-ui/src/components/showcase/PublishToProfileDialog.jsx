@@ -9,13 +9,15 @@ import { useGetLatestFilmQuery } from "../../api/creatorEndpoints.js";
 /**
  * Puts a film on the creator's profile, with the thumbnail it shows there chosen from the film's
  * own generated frames (the first shot's by default). Opened again for a film already on the
- * profile, it only changes the thumbnail.
+ * profile, it only changes the thumbnail. Given a {@code version} (a finished film render), that
+ * version goes on the profile as an item of its own, beside any other version.
  */
-export default function PublishToProfileDialog({ projectId, onProfile, onClose }) {
+export default function PublishToProfileDialog({ projectId, version = null, onProfile, onClose }) {
   const dispatch = useDispatch();
   const { data: frames = [], isLoading } = useGetPosterFramesQuery(projectId);
   // The combined film itself, so the creator sees what goes on the profile, not only its thumbnail.
-  const { data: film } = useGetLatestFilmQuery(projectId);
+  const { data: latest } = useGetLatestFilmQuery(projectId, { skip: Boolean(version) });
+  const film = version || latest;
   const playable = film?.status === "COMPLETED" && film?.videoUrl;
   const poster = frames.find((frame) => frame.chosen)?.url;
   const [choose, chooseState] = useChoosePosterFrameMutation();
@@ -27,7 +29,7 @@ export default function PublishToProfileDialog({ projectId, onProfile, onClose }
   };
   const handlePublish = async () => {
     try {
-      await publish(projectId).unwrap();
+      await publish(version ? { projectId, renderId: version.renderId } : projectId).unwrap();
       dispatch(showFlash({ message: "It's on your profile. Share it to YouTube from your profile page.", type: "success" }));
       onClose();
     } catch (error) {
@@ -41,7 +43,10 @@ export default function PublishToProfileDialog({ projectId, onProfile, onClose }
         <div className="flex items-start justify-between gap-3">
           <div>
             <h3 id="profile-publish-title" className="text-base font-bold text-white">{onProfile ? "Profile thumbnail" : "Publish to your profile"}</h3>
-            <p className="mt-1 text-xs text-slate-400">This film goes on your profile. Pick the frame it shows until it's played.</p>
+            <p className="mt-1 text-xs text-slate-400">
+              {version?.versionName ? <>The <b className="text-slate-200">{version.versionName}</b> version goes on your profile, beside any other version. </> : "This film goes on your profile. "}
+              Pick the frame it shows until it's played.
+            </p>
           </div>
           <button type="button" aria-label="Close" onClick={onClose} className="creator-control flex h-8 w-8 items-center justify-center text-slate-300">
             <X size={14} />

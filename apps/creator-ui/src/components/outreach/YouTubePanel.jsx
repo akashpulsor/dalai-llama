@@ -220,7 +220,8 @@ function AnalyticsCard() {
 const newKey = () => (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : String(Date.now()));
 
 /** {@code projectId} preselects a film (the project page's Publish button). */
-export function PublishCard({ projectId = "", defaultPrivacy = "PRIVATE" }) {
+/** @param renderId one version of the film (as on the profile), or null for the project's film */
+export function PublishCard({ projectId = "", renderId = null, defaultTitle = "", defaultPrivacy = "PRIVATE" }) {
   const fail = useFail();
   const dispatch = useDispatch();
   const { data: films = [], isLoading: filmsLoading } = useGetPublishableFilmsQuery();
@@ -228,7 +229,7 @@ export function PublishCard({ projectId = "", defaultPrivacy = "PRIVATE" }) {
   const { data: jobs = [] } = useGetPublishJobsQuery(undefined, { pollingInterval: polling });
   const [publish, publishState] = usePublishToYouTubeMutation();
   const { data: channels = [] } = useGetYouTubeChannelsQuery();
-  const [form, setForm] = useState({ projectId, title: "", description: "", tags: "", privacy: defaultPrivacy, publishAt: "", confirmPublic: false, connectionId: "" });
+  const [form, setForm] = useState({ projectId, title: defaultTitle.slice(0, 100), description: "", tags: "", privacy: defaultPrivacy, publishAt: "", confirmPublic: false, connectionId: "" });
   const publishable = channels.filter((c) => c.connected && c.canPublish);
   // The profile's channel unless the creator picks another.
   const channel = publishable.find((c) => c.connectionId === form.connectionId) || publishable[0];
@@ -252,6 +253,7 @@ export function PublishCard({ projectId = "", defaultPrivacy = "PRIVATE" }) {
         tags: form.tags.split(",").map((t) => t.trim()).filter(Boolean),
         privacy: form.privacy, publishAt: form.publishAt ? new Date(form.publishAt).toISOString() : null,
         confirmPublic: form.confirmPublic, idempotencyKey: key, connectionId: channel?.connectionId ?? null,
+        renderId: renderId && film.projectId === projectId ? renderId : null,
       }).unwrap();
       setKey(newKey());
       setForm((f) => ({ ...f, confirmPublic: false }));

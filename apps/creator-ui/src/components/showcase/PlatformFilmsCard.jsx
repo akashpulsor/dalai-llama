@@ -8,6 +8,7 @@ import {
   useGetYouTubeChannelsQuery,
 } from "../../api/showcaseEndpoints.js";
 import PublishToShowcaseDialog from "./PublishToShowcaseDialog.jsx";
+import { filmOnProfile, latestPerChannel, versionsOnProfile } from "./filmItems.js";
 import PublishToProfileDialog from "./PublishToProfileDialog.jsx";
 
 const STATUS = {
@@ -23,7 +24,9 @@ const STATUS = {
  * YouTube channels from here. */
 export default function PlatformFilmsCard() {
   const { data: profileItems = [] } = useGetMyShowcaseQuery();
-  const onProfile = (projectId) => profileItems.some((item) => item.sourceProjectId === projectId && item.status === "LIVE");
+  // The project's film on the profile; versions on their own are listed under it.
+  const onProfile = (projectId) => filmOnProfile(profileItems, projectId);
+  const versionsOf = (projectId) => versionsOnProfile(profileItems, projectId);
   const { data: films = [], isLoading } = useGetPublishableFilmsQuery();
   const { data: jobs = [] } = useGetPublishJobsQuery();
   const { data: channels = [] } = useGetYouTubeChannelsQuery();
@@ -41,8 +44,7 @@ export default function PlatformFilmsCard() {
       <ul className="space-y-2">
         {films.map((film) => {
           // Newest first from the API: the latest attempt per channel says where the film stands.
-          const latest = jobs.filter((j) => j.projectId === film.projectId)
-            .filter((j, i, all) => all.findIndex((k) => k.connectionId === j.connectionId) === i);
+          const latest = latestPerChannel(jobs.filter((j) => j.projectId === film.projectId && !j.renderId));
           return (
             <li key={film.projectId} className="creator-panel flex flex-wrap items-center gap-3 p-3">
               <Film size={16} className="shrink-0 text-purple-300" />
@@ -65,15 +67,35 @@ export default function PlatformFilmsCard() {
                         : "creator-primary flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-white"}>
                 <UserCircle size={13} /> {onProfile(film.projectId) ? "Thumbnail" : "Publish to profile"}
               </button>
-              <button type="button" onClick={() => setPublishing(film.projectId)}
+              <button type="button" onClick={() => setPublishing({ projectId: film.projectId, title: film.name })}
                       className="creator-control flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-slate-200">
                 <Upload size={13} /> Share to YouTube
               </button>
+              {versionsOf(film.projectId).length > 0 && (
+                <ul className="w-full space-y-1.5 border-t border-white/10 pt-2" aria-label="Versions on your profile">
+                  {versionsOf(film.projectId).map((item) => {
+                    const shared = latestPerChannel(jobs.filter((j) => j.renderId === item.sourceRenderId));
+                    return (
+                      <li key={item.id} className="flex flex-wrap items-center gap-2 pl-6 text-xs">
+                        <span className="min-w-0 flex-1 truncate text-slate-200">
+                          <CheckCircle2 size={11} className="mr-1 inline text-emerald-300" />{item.title || "Version"}
+                          {shared.length > 0 && <span className="text-slate-400"> · {shared.map((j) => `${STATUS[j.status] || j.status}${titles[j.connectionId] ? ` on ${titles[j.connectionId]}` : ""}`).join(" · ")}</span>}
+                        </span>
+                        <button type="button" onClick={() => setPublishing({ projectId: film.projectId, renderId: item.sourceRenderId, title: item.title })}
+                                className="creator-control flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-bold text-slate-200">
+                          <Upload size={12} /> Share to YouTube
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </li>
           );
         })}
       </ul>
-      {publishing && <PublishToShowcaseDialog projectId={publishing} onClose={() => setPublishing(null)} />}
+      {publishing && <PublishToShowcaseDialog projectId={publishing.projectId} renderId={publishing.renderId} title={publishing.title}
+                                              onClose={() => setPublishing(null)} />}
       {profileFilm && <PublishToProfileDialog projectId={profileFilm} onProfile={onProfile(profileFilm)} onClose={() => setProfileFilm(null)} />}
     </>
   );

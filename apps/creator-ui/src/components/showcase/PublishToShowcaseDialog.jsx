@@ -16,8 +16,8 @@ const OFFICIAL_STATUS = {
 /** Publish a finished film to the creator's own YouTube channel (connect with Google right here if
  * needed). Every upload from Dalaillama carries the Dalaillama stamp. Paid films with the client's
  * consent also go to Dalaillama's channel automatically -- nothing to do for that. */
-export default function PublishToShowcaseDialog({ projectId, onClose }) {
-  const { data: kit, isLoading, error } = useGetYouTubeKitQuery(projectId);
+export default function PublishToShowcaseDialog({ projectId, renderId = null, title = "", onClose }) {
+  const { data: kit, isLoading, error } = useGetYouTubeKitQuery(renderId ? { projectId, renderId } : projectId);
   const { data: connection } = useGetYouTubeConnectionQuery();
   const { data: official } = useGetOfficialUploadQuery(projectId, { pollingInterval: 15000 });
   const connected = connection?.connected && connection.canPublish;
@@ -50,7 +50,8 @@ export default function PublishToShowcaseDialog({ projectId, onClose }) {
               </p>
             )}
             {connected && !kit.marketingConsent && <ConsentCard projectId={projectId} />}
-            {connected && <PublishCard projectId={projectId} defaultPrivacy={kit.marketingConsent ? "PUBLIC" : "PRIVATE"} />}
+            {connected && <PublishCard projectId={projectId} renderId={renderId} defaultTitle={title}
+                                       defaultPrivacy={kit.marketingConsent ? "PUBLIC" : "PRIVATE"} />}
             <p className="rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-xs text-slate-300">
               {official
                 ? `${OFFICIAL_STATUS[official.status] || official.status}${official.error && official.status !== "DONE" ? ` · ${official.error}` : ""}`

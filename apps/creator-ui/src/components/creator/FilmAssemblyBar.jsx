@@ -7,6 +7,7 @@ import ShotCanvasPlayer from "./ShotCanvasPlayer.jsx";
 import { Link, useNavigate } from "react-router-dom";
 import { useGetMyShowcaseQuery } from "../../api/showcaseEndpoints.js";
 import PublishToProfileDialog from "../showcase/PublishToProfileDialog.jsx";
+import { filmOnProfile } from "../showcase/filmItems.js";
 import FilmFinishOptions from "./FilmFinishOptions.jsx";
 import FilmVersionPicker from "./FilmVersionPicker.jsx";
 import useFilmCombine, { waitForFilm } from "./useFilmCombine.js";
@@ -35,7 +36,8 @@ export default function FilmAssemblyBar({ projectId, aspectRatio }) {
   // YouTube happens from there.
   const [profileDialog, setProfileDialog] = React.useState(false);
   const { data: profileItems = [] } = useGetMyShowcaseQuery();
-  const onProfile = profileItems.some((item) => item.sourceProjectId === projectId && item.status === "LIVE");
+  // The project's film; a version on its own (sourceRenderId) is its own item.
+  const onProfile = filmOnProfile(profileItems, projectId);
   const dispatch = useDispatch();
   const {
     readiness, ready, disabledReason, film, refetchFilm, finish, setFinish, joining, combine: handleAssemble,

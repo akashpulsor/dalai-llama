@@ -4,6 +4,7 @@
 // doesn't grow another block. Contract: dallai-llama-backend/docs/lead-management/CREATOR_SHOWCASE.md
 import { api as apiSlice } from "@dalaillama/shared-store";
 import { opsAdminUrl, platformUrl } from "./creatorEndpoints.js";
+import { filmPath } from "../components/showcase/filmItems.js";
 
 const showcaseBase = apiSlice.enhanceEndpoints({
   addTagTypes: ["ShowcaseProfile", "PosterFrames", "ShowcaseChannel", "ShowcaseVideos", "ShowcaseItems", "ShowcaseVisibility", "ShowcaseUpload",
@@ -54,8 +55,9 @@ export const showcaseApi = showcaseBase.injectEndpoints({
       providesTags: ["ShowcaseItems"],
     }),
     // A finished film onto the profile, no YouTube; sharing to YouTube is a later step from there.
+    // A project id for the project's film, or { projectId, renderId } for one version of it on its own.
     publishFilmToProfile: builder.mutation({
-      query: (projectId) => ({ url: `/tenants/me/showcase/projects/${projectId}/profile`, method: "POST" }),
+      query: (film) => ({ url: filmPath(film, "profile"), method: "POST" }),
       invalidatesTags: ["ShowcaseItems"],
     }),
     pickVideo: builder.mutation({
@@ -82,7 +84,7 @@ export const showcaseApi = showcaseBase.injectEndpoints({
 
     // ---- Films made on Dalaillama ----
     getYouTubeKit: builder.query({
-      query: (projectId) => ({ url: `/tenants/me/showcase/projects/${projectId}/youtube-kit` }),
+      query: (film) => ({ url: filmPath(film, "youtube-kit") }),
       providesTags: ["FilmConsent"],
     }),
     // The creator confirms their client agreed to marketing use (pre-production records it as creator-attested).
