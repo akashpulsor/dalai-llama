@@ -37,3 +37,9 @@ test("the Video tab sells the card as a video through Razorpay, never from the w
 test("the song upload is a visible button", () => {
   assert.match(studio, /className="st-secondary" disabled=\{busy\} onClick=\{\(\) => fileRef\.current\?\.click\(\)\}>Upload a song/);
 });
+
+test("an AI song sent back as data is uploaded like a song file; a hosted link is still imported", () => {
+  assert.match(studio, /const song = await songFile\(made\.audioUrl\)/);
+  assert.match(studio, /song \? client\.uploadMusic\(inv\.id, song\) : client\.importMusic\(inv\.id, made\.audioUrl\)/);
+  assert.match(studio, /\^data:\(audio/);
+});

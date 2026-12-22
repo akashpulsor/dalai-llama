@@ -688,6 +688,15 @@ const MUSIC_IDEAS = [
 /** The card's song: plays while guests open the card and move through it. Anyone can upload their
  * own; a creator can have one made with AI, charged to their creator account like any AI music, and
  * the track is copied onto the card. */
+/** A song that came back as a data: URL, as a file to upload; null for a hosted link. */
+export async function songFile(audioUrl) {
+  const match = /^data:(audio\/[a-z0-9.+-]+);base64,/i.exec(audioUrl || "");
+  if (!match) return null;
+  const blob = await (await fetch(audioUrl)).blob();
+  const ext = { "audio/mpeg": "mp3", "audio/mp4": "m4a", "audio/wav": "wav", "audio/ogg": "ogg", "audio/aac": "aac" }[match[1].toLowerCase()] || "mp3";
+  return new File([blob], `ai-song.${ext}`, { type: match[1].toLowerCase() });
+}
+
 function MusicTab({ inv, run, busy, reload }) {
   const client = useClient();
   const music = inv.media.find((m) => m.kind === "MUSIC");
@@ -704,7 +713,10 @@ function MusicTab({ inv, run, busy, reload }) {
     try {
       const made = await makeMusic({ prompt: prompt.trim().slice(0, 400), durationSeconds: 60 }).unwrap();
       if (!made?.audioUrl) { setNote("The music came back empty. Try again."); return; }
-      await run(async () => { await client.importMusic(inv.id, made.audioUrl); await reload(); });
+      // The music model answers either with a hosted link (fal.media, copied by the server) or with
+      // the song itself as a data: URL (ElevenLabs), which goes up like any song they upload.
+      const song = await songFile(made.audioUrl);
+      await run(async () => { await (song ? client.uploadMusic(inv.id, song) : client.importMusic(inv.id, made.audioUrl)); await reload(); });
     } catch (err) {
       setNote(err?.message || "Couldn't make the song. Check your wallet and try again.");
     } finally {
