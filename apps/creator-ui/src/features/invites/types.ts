@@ -348,8 +348,14 @@ export interface CardVideoView {
   paid: boolean;
   pricePaise: Paise;
   status: CardVideoStatus;
-  /** The finished MP4 (downloads as a file), once DONE. */
+  /** The finished MP4 to watch in the page, once DONE (paid or not). */
   videoUrl: string | null;
+  /** The MP4 as a download: only on a video plan. */
+  downloadUrl: string | null;
+  /** While QUEUED: roughly how long until it's made. */
+  waitSeconds: number | null;
+  /** Where we mail "your video is ready". */
+  notifyEmail: string | null;
   rendersLeft: number;
   error: string | null;
   finishedAt: IsoDateTime | null;

@@ -153,7 +153,7 @@ export interface InvitesClient {
   /** The card as a video: its words, payment and latest make (paid by Razorpay, not the wallet). */
   cardVideo(id: Uuid): Promise<CardVideoView>;
   saveCardVideo(id: Uuid, captions: CardCaption[]): Promise<CardVideoView>;
-  makeCardVideo(id: Uuid): Promise<CardVideoView>;
+  makeCardVideo(id: Uuid, notifyEmail?: string): Promise<CardVideoView>;
 }
 
 /** The studio client for one role. The response types are the backend DTOs (./types.ts); the
@@ -234,7 +234,7 @@ export function createInvitesClient(role: StudioRole, transport: Transport = sha
     videos: (id) => send("GET", inv(id, "/videos")),
     cardVideo: (id) => send("GET", inv(id, "/card-video")),
     saveCardVideo: (id, captions) => send("PUT", inv(id, "/card-video"), { captions }),
-    makeCardVideo: (id) => send("POST", inv(id, "/card-video/render")),
+    makeCardVideo: (id, notifyEmail) => send("POST", inv(id, "/card-video/render"), { notifyEmail: notifyEmail || null }),
   };
 }
 

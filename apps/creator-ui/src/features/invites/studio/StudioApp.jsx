@@ -804,7 +804,7 @@ function VideoTab({ inv, run, busy, reload, goTo }) {
     run(async () => {
       await saveIfChanged();
       const result = await payWith(client, await client.checkout(inv.id, PaymentPurpose.UPGRADE, "VIDEO"));
-      if (result) { await reload(); await make(); }
+      if (result) { await reload(); await load(); } // the video already made becomes downloadable
     });
   };
 
@@ -841,27 +841,30 @@ function VideoTab({ inv, run, busy, reload, goTo }) {
           </div>
 
           <div className="st-card">
-            {!video.paid && (
-              <>
-                <h3>{PLAN_NAMES.VIDEO} · {rupees(video.pricePaise)}</h3>
-                <p className="st-muted st-small">720p vertical MP4, about 30 seconds, ready in a few minutes. It comes with the card video plans, with your link and guest management; you can change the words or song and make it again ({video.rendersLeft} makes included).</p>
-                <button type="button" className="st-primary" disabled={busy} onClick={pay}>{inv.plan ? `Pay ${rupees(video.pricePaise)} and make the video` : "Choose the video plan and my link"}</button>
-                <p className="st-muted st-small">UPI, card or netbanking through Razorpay.</p>
-              </>
+            {video.status === "QUEUED" && (
+              <p role="status"><span className="st-tag st-queued">making</span> Making your video: about {video.waitSeconds > 75 ? `${Math.round(video.waitSeconds / 60)} minutes` : "a minute"}. {video.notifyEmail ? `We'll email ${video.notifyEmail} when it's ready. ` : ""}You can leave this page.</p>
             )}
-            {video.paid && video.status === "QUEUED" && <p><span className="st-tag st-queued">making</span> The video is being made. It takes a few minutes; you can leave this page.</p>}
-            {video.paid && video.status === "FAILED" && <p className="st-error" role="alert">{video.error}</p>}
-            {video.paid && video.status === "DONE" && video.videoUrl && (
+            {video.status === "FAILED" && <p className="st-error" role="alert">{video.error}</p>}
+            {video.status === "DONE" && video.videoUrl && (
               <>
                 <h3>The video is ready</h3>
-                <video src={video.videoUrl} controls playsInline className="st-video" />
-                <a className="st-primary st-cv-download" href={video.videoUrl} download="wedding-invitation-video.mp4">Download for WhatsApp</a>
+                <video src={video.videoUrl} controls playsInline className="st-video" controlsList={video.paid ? undefined : "nodownload"} />
+                {video.paid
+                  ? <a className="st-primary st-cv-download" href={video.downloadUrl} download="wedding-invitation-video.mp4">Download for WhatsApp</a>
+                  : <button type="button" className="st-primary" disabled={busy} onClick={pay}>{inv.plan ? `Pay ${rupees(video.pricePaise)} & download` : "Choose the video plan to download"}</button>}
               </>
             )}
-            {video.paid && video.status !== "QUEUED" && (
-              <button type="button" className={video.status === "DONE" ? "st-secondary" : "st-primary"} disabled={busy || video.rendersLeft < 1} onClick={() => run(make)}>
-                {video.status === "DONE" ? "Make it again with my changes" : video.status === "FAILED" ? "Try again" : "Make the video"} · {video.rendersLeft} left
-              </button>
+            {video.status !== "QUEUED" && (
+              <>
+                {video.status !== "DONE" && <h3>Make the video</h3>}
+                {video.status !== "DONE" && <p className="st-muted st-small">720p vertical MP4, about 30 seconds, made in about a minute. Make it and watch it free; pay only to download it.</p>}
+                {!song && <p className="st-muted st-small">No song yet, so it would be silent. <button type="button" className="st-link" onClick={() => goTo("music")}>Add a song first</button></p>}
+                {video.rendersLeft > 0
+                  ? <button type="button" className={video.status === "DONE" ? "st-secondary" : "st-primary"} disabled={busy} onClick={() => run(make)}>
+                      {video.status === "DONE" ? "Make it again with my changes" : video.status === "FAILED" ? "Try again" : "Make the video · free"} · {video.rendersLeft} left
+                    </button>
+                  : !video.paid && <p className="st-muted st-small">The free makes are used. Pay to download it and make it again.</p>}
+              </>
             )}
           </div>
           {note && <p className="st-error" role="alert">{note}</p>}

@@ -50,3 +50,10 @@ test("the video tab only points to the Music tab for the song; it never asks for
   assert.match(studio, /Open the Music tab/);
   assert.doesNotMatch(studio, /Add or upload a song/);
 });
+
+test("the video is made and watched free; paying only unlocks the download", () => {
+  assert.match(studio, /Make the video · free/);
+  assert.match(studio, /href=\{video\.downloadUrl\}/);
+  assert.match(studio, /await load\(\); \} \/\/ the video already made becomes downloadable/);
+  assert.match(studio, /We'll email \$\{video\.notifyEmail\} when it's ready/);
+});
