@@ -4,16 +4,21 @@
 /** Each plan includes everything below it. LINK is an earlier plan, no longer sold. */
 const RANK = { FREE: 0, LINK: 1, GUESTS: 2, VIDEO: 3, VIDEO_MUSIC: 4 };
 
+/** The free e-card lists at most this many guests (CardPlan.FREE_GUEST_LIMIT). */
+export const FREE_GUEST_LIMIT = 100;
+
 /** The plans on sale, cheapest first. */
 export const ON_SALE = ["GUESTS", "VIDEO", "VIDEO_MUSIC"];
 
 export const PLAN_NAMES = {
+  FREE: "Free e-card",
   GUESTS: "Card + guest management",
   VIDEO: "Card video",
   VIDEO_MUSIC: "Card video + AI song",
 };
 
 export const PLAN_POINTS = {
+  FREE: "Your card at your own link, with up to 100 guests and their WhatsApp numbers; send the card in one tap, RSVPs for every function. Shows our logo and our ads on your card.",
   GUESTS: "Your card at your own link, no logo. Each guest gets their own card with their name and only their functions, sent from here on WhatsApp; you see who opened and replied.",
   VIDEO: "Everything in card + guest management, and your card as a video for WhatsApp status with your own song. Preview the video free first.",
   VIDEO_MUSIC: "Everything in card video, and songs made for your card with AI (up to 5).",

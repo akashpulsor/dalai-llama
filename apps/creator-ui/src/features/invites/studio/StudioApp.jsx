@@ -11,7 +11,7 @@ import { newKey, rupees, StudioRole } from "../api.ts";
 import { PaymentPurpose } from "../types.ts";
 import { MAX_CAPTIONS, MAX_CAPTION_CHARS, captionIdeas, captionsAt, cleanCaptions, nextStart } from "./cardVideo.js";
 import { payWith } from "../razorpay.ts";
-import { ON_SALE, PLAN_NAMES, PLAN_POINTS, WANT_VIDEO_KEY, planIncludes, plansAbove, stepUpPaise } from "./plans.js";
+import { FREE_GUEST_LIMIT, ON_SALE, PLAN_NAMES, PLAN_POINTS, WANT_VIDEO_KEY, planIncludes, plansAbove, stepUpPaise } from "./plans.js";
 import { EmptyState } from "../StudioStates.tsx";
 import { useMakeCardMusicMutation } from "../../../api/invitationEndpoints.js";
 import "./invites.css";
@@ -537,7 +537,11 @@ function GuestsTab({ inv, reload, run, busy, seeAs, pricing }) {
   useEffect(() => { load(); }, [load]);
   const groupName = (id) => inv.groups.find((x) => x.id === id)?.name || "—";
   const toggle = (id) => setGroup({ ...group, eventIds: group.eventIds.includes(id) ? group.eventIds.filter((x) => x !== id) : [...group.eventIds, id] });
-  const shareText = (guest) => encodeURIComponent(`Namaste ${guest.name}! ${inv.brideName?.split(" ")[0]} & ${inv.groomName?.split(" ")[0]} invite you to their wedding: ${guest.personalUrl}`);
+  // Each guest's own card on a paid plan; on the free card everyone gets the shared card at its link.
+  const live = inv.status === "PUBLISHED";
+  const cardFor = (guest) => guest.personalUrl || (live ? inv.url : null);
+  const full = !planIncludes(inv.plan, "GUESTS") && guests.length >= FREE_GUEST_LIMIT;
+  const shareText = (guest) => encodeURIComponent(`Namaste ${guest.name}! ${inv.brideName?.split(" ")[0]} & ${inv.groomName?.split(" ")[0]} invite you to their wedding: ${cardFor(guest)}`);
   const waLink = (guest) => {
     const digits = (guest.phone || "").replace(/\D/g, "");
     const to = digits.length === 10 ? "91" + digits : digits; // Indian numbers saved without the country code
@@ -546,7 +550,7 @@ function GuestsTab({ inv, reload, run, busy, seeAs, pricing }) {
   // Opens their own mail app with the guest's personal link written in (nothing is sent from our servers).
   const mailLink = (guest) => `mailto:${encodeURIComponent(guest.email)}?subject=${encodeURIComponent(`Invitation: ${inv.brideName || ""} & ${inv.groomName || ""}`)}&body=${shareText(guest)}`;
   const sent = (guest) => { if (!guest.sentAt) client.markSent(inv.id, guest.id).then(load).catch(() => {}); };
-  const next = guests.find((x) => x.personalUrl && !x.sentAt);
+  const next = guests.find((x) => cardFor(x) && !x.sentAt);
   const download = () => run(async () => {
     const text = await client.exportCsv(inv.id);
     const url = URL.createObjectURL(new Blob([text], { type: "text/csv" }));
@@ -576,21 +580,22 @@ function GuestsTab({ inv, reload, run, busy, seeAs, pricing }) {
           <input placeholder="WhatsApp number" value={g.phone} onChange={(e) => setG({ ...g, phone: e.target.value })} maxLength={20} />
           <select value={g.groupId} onChange={(e) => setG({ ...g, groupId: e.target.value })}><option value="">No group</option>{inv.groups.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
           <input type="number" min="1" max="20" value={g.partySize} onChange={(e) => setG({ ...g, partySize: e.target.value })} title="People in the party" />
-          <button className="st-secondary" disabled={busy}>Add</button>
+          <button className="st-secondary" disabled={busy || full}>Add</button>
         </form>
+        {full && <p className="st-error">The free card holds {FREE_GUEST_LIMIT} guests. {PLAN_NAMES.GUESTS} takes any number.</p>}
         <details>
           <summary>Paste many from a spreadsheet</summary>
           <textarea rows={5} placeholder={"name,phone,group,party size\nNeha,9833333333,College friends,1"} value={csv} onChange={(e) => setCsv(e.target.value)} />
           <button className="st-secondary" disabled={busy || !csv.trim()} onClick={() => run(async () => { await client.importCsv(inv.id, csv); setCsv(""); load(); reload(); })}>Import</button>
         </details>
       </div>
-      <div className="st-toolbar"><b>{guests.length} {guests.length === 1 ? "guest" : "guests"}</b><button className="st-link" onClick={download}>Download CSV</button></div>
+      <div className="st-toolbar"><b>{guests.length} {guests.length === 1 ? "guest" : "guests"}{planIncludes(inv.plan, "GUESTS") ? "" : ` of ${FREE_GUEST_LIMIT}`}</b><button className="st-link" onClick={download}>Download CSV</button></div>
       {inv.status !== "PUBLISHED" && guests.length > 0 && <p className="st-muted">Each guest gets a personal link once you publish.</p>}
       {!planIncludes(inv.plan, "GUESTS") && (
         <div className="st-card st-upsell"><b>Personal cards come with the guest tool{pricing?.plansPaise?.GUESTS ? ` (${rupees(pricing.plansPaise.GUESTS)} plan)` : ""}</b>
           <p className="st-muted">Each guest gets their own card with their name and only their functions, sent from here on WhatsApp, and you see who opened and replied. {inv.plan ? "Add it from the Publish tab." : "Choose it when you publish."} You can build the list now, and tap "See their card" to see what each guest will get.</p></div>
       )}
-      {inv.status === "PUBLISHED" && planIncludes(inv.plan, "GUESTS") && guests.length > 0 && (
+      {live && guests.length > 0 && (
         <div className="st-card st-send">
           <div className="st-stats">
             <span><b>{guests.filter((x) => x.sentAt).length}</b> sent</span>
@@ -601,7 +606,7 @@ function GuestsTab({ inv, reload, run, busy, seeAs, pricing }) {
             <>
               <p>Next: <b>{next.name}</b>{next.phone ? ` · ${next.phone}` : " (no phone: you'll pick the chat in WhatsApp)"}</p>
               <a className="st-wa" href={waLink(next)} target="_blank" rel="noopener noreferrer" onClick={() => sent(next)}>Send on WhatsApp</a>
-              <p className="st-muted">Each guest gets their own card with their name and only the functions they're invited to. Tap, send in WhatsApp, come back and tap again for the next one.</p>
+              <p className="st-muted">{planIncludes(inv.plan, "GUESTS") ? "Each guest gets their own card with their name and only the functions they're invited to." : "Each guest gets your card at its link."} Tap, send in WhatsApp, come back and tap again for the next one.</p>
             </>
           ) : <p className="st-ok">✓ Everyone has their card.</p>}
         </div>
@@ -612,10 +617,10 @@ function GuestsTab({ inv, reload, run, busy, seeAs, pricing }) {
             <div><b>{x.name}</b> {x.partySize > 1 ? `+${x.partySize - 1}` : ""} <small className="st-muted">{groupName(x.groupId)}</small>
               <br /><small>{x.rsvps.map((r) => `${inv.events.find((e) => e.id === r.eventId)?.title || ""}: ${r.answer.toLowerCase()}`).join(" · ") || "No reply yet"}</small></div>
             <div className="st-actions">
-              {x.personalUrl && <small className="st-muted">{x.openedAt ? "opened" : x.sentAt ? "sent" : ""}</small>}
-              {x.personalUrl && <a className="st-wa" href={waLink(x)} target="_blank" rel="noopener noreferrer" onClick={() => sent(x)}>WhatsApp</a>}
-              {x.personalUrl && x.email && <a className="st-link" href={mailLink(x)} onClick={() => sent(x)}>Email</a>}
-              {x.personalUrl && <button className="st-link" onClick={() => navigator.clipboard?.writeText(x.personalUrl)}>Copy link</button>}
+              {cardFor(x) && <small className="st-muted">{x.openedAt ? "opened" : x.sentAt ? "sent" : ""}</small>}
+              {cardFor(x) && <a className="st-wa" href={waLink(x)} target="_blank" rel="noopener noreferrer" onClick={() => sent(x)}>WhatsApp</a>}
+              {cardFor(x) && x.email && <a className="st-link" href={mailLink(x)} onClick={() => sent(x)}>Email</a>}
+              {cardFor(x) && <button className="st-link" onClick={() => navigator.clipboard?.writeText(cardFor(x))}>Copy link</button>}
               <button className="st-link" onClick={() => seeAs({ name: x.name, partySize: x.partySize, eventIds: inv.groups.find((g) => g.id === x.groupId)?.eventIds || [] })}>See their card</button>
               <button className="st-icon" onClick={() => run(async () => { await client.deleteGuest(inv.id, x.id); load(); reload(); })} aria-label="Delete">×</button>
             </div>
@@ -830,9 +835,9 @@ function VideoTab({ inv, run, busy, reload, goTo }) {
           </div>
 
           <div className="st-card">
-            <h3>Music</h3>
-            <p className="st-muted st-small">{song ? "The card's song plays under the video, faded in and out." : "No song on the card yet, so the video would be silent."}</p>
-            <button type="button" className="st-secondary" onClick={() => goTo("music")}>{song ? "Change the song" : "Add or upload a song"}</button>
+            <h3>Song</h3>
+            <p className="st-muted st-small">{song ? "The video plays your card's song, the one set in the Music tab." : "The video plays your card's song from the Music tab. There is none yet, so it would be silent."}</p>
+            <button type="button" className="st-link" onClick={() => goTo("music")}>Open the Music tab</button>
           </div>
 
           <div className="st-card">
@@ -925,7 +930,7 @@ function PublishTab({ inv, account, template, run, busy, reload, pricing }) {
   const owner = inv.ownerAccountId === account.id;
   const suggestion = `${(inv.brideName || "").split(" ")[0]}-weds-${(inv.groomName || "").split(" ")[0]}`.toLowerCase();
   const [handle, setHandle] = useState(inv.handle || suggestion);
-  const [plan, setPlan] = useState(() => (sessionStorage.getItem(WANT_VIDEO_KEY) ? "VIDEO" : "GUESTS"));
+  const [phone, setPhone] = useState(account.phone || "");
   const [check, setCheck] = useState(null);
   const [note, setNote] = useState("");
   useEffect(() => {
@@ -934,7 +939,15 @@ function PublishTab({ inv, account, template, run, busy, reload, pricing }) {
     return () => clearTimeout(t);
   }, [handle, inv.id, inv.status]);
   const extra = template?.pricePaise || 0;
+  // A paid design has no free plan; coming from the video tab chooses the video plan.
+  const [plan, setPlan] = useState(() => (sessionStorage.getItem(WANT_VIDEO_KEY) ? "VIDEO" : extra > 0 ? "GUESTS" : "FREE"));
   const planPrice = (p) => (pricing?.plansPaise?.[p] || 0) + extra;
+  // Free: the server wants a WhatsApp number on the account before a free card goes live.
+  const publishFree = () => run(async () => {
+    if (!account.phone) await client.updateAccount(account.name, phone.trim());
+    await client.publish(inv.id, check?.handle || handle, newKey());
+    reload();
+  });
   const share = encodeURIComponent(`${(inv.brideName || "").split(" ")[0]} & ${(inv.groomName || "").split(" ")[0]} are getting married! Our invitation: ${inv.url}`);
   const pay = (purpose, chosenPlan, chosenHandle) => run(async () => {
     const result = await payWith(client, await client.checkout(inv.id, purpose, chosenPlan, chosenHandle));
@@ -983,6 +996,12 @@ function PublishTab({ inv, account, template, run, busy, reload, pricing }) {
         <>
           <h3>Choose your plan</h3>
           <div className="st-plans">
+            {extra === 0 && (
+              <button type="button" className={plan === "FREE" ? "on" : ""} onClick={() => setPlan("FREE")}>
+                <b>{PLAN_NAMES.FREE}</b><span className="st-price">₹0</span>
+                <small>{PLAN_POINTS.FREE}</small>
+              </button>
+            )}
             {ON_SALE.filter((p) => pricing?.plansPaise?.[p] != null).map((p) => (
               <button key={p} type="button" className={plan === p ? "on" : ""} onClick={() => setPlan(p)}>
                 <b>{PLAN_NAMES[p]}</b><span className="st-price">{rupees(planPrice(p))}</span>
@@ -992,8 +1011,18 @@ function PublishTab({ inv, account, template, run, busy, reload, pricing }) {
             ))}
           </div>
           {extra > 0 && <p className="st-muted">Includes {rupees(extra)} for the {template.name} design.</p>}
-          <button className="st-primary" disabled={busy || !handleOk} onClick={() => pay("CARD", plan, check?.handle || handle)}>Pay {rupees(planPrice(plan))} & get my link</button>
-          <p className="st-muted">UPI, card or netbanking through Razorpay. The link goes live the moment you pay and stays live until 60 days after your last function.</p>
+          {plan === "FREE" ? (
+            <>
+              <p className="st-muted st-small">The free e-card shows a small "Free card by Dalaillama" logo and our ads after your card. Any paid plan takes both off, and you can move up later for the difference.</p>
+              {!account.phone && <label>Your WhatsApp number<input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 98765 43210" maxLength={20} /></label>}
+              <button className="st-primary" disabled={busy || !handleOk || (!account.phone && phone.replace(/\D/g, "").length < 10)} onClick={publishFree}>Publish free & get my link</button>
+            </>
+          ) : (
+            <>
+              <button className="st-primary" disabled={busy || !handleOk} onClick={() => pay("CARD", plan, check?.handle || handle)}>Pay {rupees(planPrice(plan))} & get my link</button>
+              <p className="st-muted">UPI, card or netbanking through Razorpay. The link goes live the moment you pay and stays live until 60 days after your last function.</p>
+            </>
+          )}
         </>
       )}
     </div>

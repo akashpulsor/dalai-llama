@@ -44,3 +44,13 @@ test("couples make AI songs on the AI song plan, without a wallet; no AI portrai
   assert.doesNotMatch(studio, /\["portraits", "AI portraits"\]/);
   assert.doesNotMatch(studio, /function PortraitsTab/);
 });
+
+test("the free e-card publishes from the app: no payment, a WhatsApp number, our logo and ads, 100 guests", () => {
+  assert.match(studio, /<b>\{PLAN_NAMES\.FREE\}<\/b><span className="st-price">₹0<\/span>/);
+  assert.match(studio, /extra > 0 \? "GUESTS" : "FREE"/);
+  assert.match(studio, /client\.updateAccount\(account\.name, phone\.trim\(\)\)/);
+  assert.match(studio, /Publish free & get my link/);
+  assert.match(studio, /Free card by Dalaillama/);
+  assert.match(studio, /const cardFor = \(guest\) => guest\.personalUrl \|\| \(live \? inv\.url : null\)/);
+  assert.match(studio, /disabled=\{busy \|\| full\}/);
+});

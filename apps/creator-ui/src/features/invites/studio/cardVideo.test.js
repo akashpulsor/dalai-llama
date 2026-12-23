@@ -45,3 +45,8 @@ test("an AI song sent back as data is uploaded like a song file; a hosted link i
   assert.match(studio, /song \? client\.uploadMusic\(inv\.id, song\) : client\.importMusic\(inv\.id, made\.audioUrl\)/);
   assert.match(studio, /\^data:\(audio/);
 });
+
+test("the video tab only points to the Music tab for the song; it never asks for an upload", () => {
+  assert.match(studio, /Open the Music tab/);
+  assert.doesNotMatch(studio, /Add or upload a song/);
+});
