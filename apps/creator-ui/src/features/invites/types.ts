@@ -281,7 +281,11 @@ export interface AccountView {
   walletBalancePaise: Paise;
   /** Set when this studio account is a creator's (the creator app's Keycloak user). */
   creatorUserId: Uuid | null;
+  /** Who they are to the couple (AccountRelation); asked before a free card goes live. */
+  relation: AccountRelation | null;
 }
+
+export type AccountRelation = "BRIDE" | "GROOM" | "FAMILY" | "FRIEND" | "PLANNER";
 
 export interface CodeSentView {
   email: string;

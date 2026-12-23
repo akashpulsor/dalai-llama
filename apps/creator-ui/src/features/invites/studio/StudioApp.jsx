@@ -15,6 +15,7 @@ import { FREE_GUEST_LIMIT, ON_SALE, PLAN_NAMES, PLAN_POINTS, WANT_VIDEO_KEY, car
 import { EmptyState } from "../StudioStates.tsx";
 import { useMakeCardMusicMutation } from "../../../api/invitationEndpoints.js";
 import { placeSearchUrl, venuesFrom } from "./venueSearch.js";
+import { canPickContacts, cleanPhone, fromContacts, parseList, roomFor } from "./guestPaste.js";
 import "./invites.css";
 import "./native.css";
 
@@ -28,6 +29,7 @@ const designLinkFor = (accountId) => `https://dalaillama.in/invite-studio?via=${
 const LANGUAGES = [["en", "English"], ["hi", "हिन्दी"], ["gu", "ગુજરાતી"], ["mr", "मराठी"], ["pa", "ਪੰਜਾਬੀ"], ["bn", "বাংলা"], ["ta", "தமிழ்"], ["te", "తెలుగు"], ["ml", "മലയാളം"], ["kn", "ಕನ್ನಡ"], ["ur", "اردو"]];
 const EVENT_TYPES = [["HALDI", "Haldi"], ["MEHNDI", "Mehndi"], ["SANGEET", "Sangeet"], ["WEDDING", "Wedding"], ["RECEPTION", "Reception"], ["OTHER", "Other"]];
 // Make the card, add its song, guests and video, then publish last; RSVPs come in after.
+const RELATIONS = [["BRIDE", "Bride"], ["GROOM", "Groom"], ["FAMILY", "Family of the couple"], ["FRIEND", "Friend"], ["PLANNER", "Wedding planner"]];
 const TABS = [["design", "Design"], ["couple", "Couple & family"], ["events", "Events"], ["photos", "Photos"], ["compose", "Compose look"], ["music", "Music"], ["guests", "Guests"], ["video", "Card as video"], ["publish", "Publish"], ["rsvps", "RSVPs"], ["team", "Need help?"]];
 /** The steps that lead on to the next one with a "Next" button (the extras don't). */
 const MAIN_STEPS = ["design", "couple", "events", "photos", "music", "guests", "video", "publish"];
@@ -558,12 +560,80 @@ function PhotosTab({ inv, reload, run, busy, save }) {
   );
 }
 
+/** Adding guests the quick way: from the phone's contacts, one by one with Enter (it stays on the
+ * name box for the next), or a pasted list in any shape. Never more than the plan takes. */
+function GuestAdder({ inv, guests, personal, run, busy, after }) {
+  const client = useClient();
+  const [g, setG] = useState({ name: "", phone: "" });
+  const [groupId, setGroupId] = useState("");
+  const [partySize, setPartySize] = useState(1);
+  const [pasted, setPasted] = useState("");
+  const [note, setNote] = useState("");
+  const nameRef = useRef(null);
+  const phoneRef = useRef(null);
+  const room = roomFor(guests.length, personal ? Infinity : FREE_GUEST_LIMIT);
+  const batch = parseList(pasted, guests);
+  const add = (list) => {
+    const take = list.slice(0, room === Infinity ? list.length : room);
+    if (!take.length) return;
+    run(async () => {
+      await client.addGuests(inv.id, take.map((x) => ({ ...x, groupId: groupId || null, partySize: Number(partySize) || 1 })));
+      setNote(take.length < list.length ? `Added ${take.length} ✓ The free card holds ${FREE_GUEST_LIMIT} guests.` : `Added ${take.length} ✓`);
+      after();
+    });
+  };
+  const pickContacts = async () => {
+    try { add(fromContacts(await navigator.contacts.select(["name", "tel"], { multiple: true }), guests)); } catch { /* closed the picker */ }
+  };
+  const quickAdd = (e) => {
+    e.preventDefault();
+    const one = { name: g.name.trim(), phone: cleanPhone(g.phone) || g.phone.trim() };
+    if (!one.name) return;
+    add([one]);
+    setG({ name: "", phone: "" });
+    nameRef.current?.focus();
+  };
+  return (
+    <div className="st-card st-adder">
+      <div className="st-adder-head">
+        <h3>Add your guests</h3>
+        <span className="st-room">{room === Infinity ? `${guests.length} added · no limit` : `${guests.length} of ${FREE_GUEST_LIMIT} · ${room} more`}</span>
+      </div>
+      {room === 0 ? (
+        <p className="st-error">The free card holds {FREE_GUEST_LIMIT} guests. {PLAN_NAMES.GUESTS} takes any number.</p>
+      ) : (
+        <>
+          {canPickContacts() && <button type="button" className="st-primary st-wide-btn" disabled={busy} onClick={pickContacts}>📇 Add from my phone's contacts</button>}
+          <form className="st-quick" onSubmit={quickAdd}>
+            <input ref={nameRef} placeholder="Guest's name" value={g.name} onChange={(e) => setG({ ...g, name: e.target.value })} required maxLength={120} autoComplete="off" enterKeyHint="next"
+              onKeyDown={(e) => { if (e.key === "Enter" && g.name.trim()) { e.preventDefault(); phoneRef.current?.focus(); } }} />
+            <input ref={phoneRef} placeholder="WhatsApp number" inputMode="tel" value={g.phone} onChange={(e) => setG({ ...g, phone: e.target.value })} maxLength={20} autoComplete="off" enterKeyHint="done" />
+            <button className="st-secondary" disabled={busy || !g.name.trim()}>+ Add</button>
+          </form>
+          <p className="st-muted st-small">Type a name and number, press Enter, and type the next.</p>
+          {note && <p className="st-ok" role="status">{note}</p>}
+          <details className="st-more">
+            <summary>Paste a list (from WhatsApp, Excel or your notes)</summary>
+            <textarea rows={6} value={pasted} onChange={(e) => setPasted(e.target.value)} placeholder={"One guest per line, name and number in any order:\nNeha Sharma 98333 33333\nMama ji, +91 98765 43210\nDadi"} />
+            <button type="button" className="st-primary" disabled={busy || !batch.length} onClick={() => { add(batch); setPasted(""); }}>
+              {batch.length ? `Add ${batch.length} ${batch.length === 1 ? "guest" : "guests"}` : "Add guests"}
+            </button>
+            {batch.length > room && <p className="st-muted st-small">Only the first {room} fit on the free card.</p>}
+          </details>
+          <div className="st-adder-opts">
+            <label>Group<select value={groupId} onChange={(e) => setGroupId(e.target.value)}><option value="">No group</option>{inv.groups.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></label>
+            <label>People each<input type="number" min="1" max="20" value={partySize} onChange={(e) => setPartySize(e.target.value)} /></label>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
 function GuestsTab({ inv, reload, run, busy, seeAs, pricing }) {
   const client = useClient();
   const [guests, setGuests] = useState([]);
   const [group, setGroup] = useState({ name: "", eventIds: [] });
-  const [g, setG] = useState({ name: "", phone: "", groupId: "", partySize: 1 });
-  const [csv, setCsv] = useState("");
   const load = useCallback(() => client.guests(inv.id).then(setGuests).catch(() => {}), [inv.id]);
   useEffect(() => { load(); }, [load]);
   const groupName = (id) => inv.groups.find((x) => x.id === id)?.name || "—";
@@ -571,7 +641,6 @@ function GuestsTab({ inv, reload, run, busy, seeAs, pricing }) {
   // Each guest's own card on a paid plan; on the free card everyone gets the shared card at its link.
   const live = inv.status === "PUBLISHED";
   const cardFor = (guest) => guest.personalUrl || (live ? inv.url : null);
-  const full = !planIncludes(inv.plan, "GUESTS") && guests.length >= FREE_GUEST_LIMIT;
   const shareText = (guest) => encodeURIComponent(`Namaste ${guest.name}! ${inv.brideName?.split(" ")[0]} & ${inv.groomName?.split(" ")[0]} invite you to their wedding: ${cardFor(guest)}`);
   const waLink = (guest) => {
     const digits = (guest.phone || "").replace(/\D/g, "");
@@ -590,8 +659,9 @@ function GuestsTab({ inv, reload, run, busy, seeAs, pricing }) {
   });
   return (
     <div>
-      <div className="st-card">
-        <h3>Groups <small className="st-muted">(tag the functions each group is invited to; no tags = all)</small></h3>
+      <GuestAdder inv={inv} guests={guests} personal={planIncludes(inv.plan, "GUESTS")} run={run} busy={busy} after={() => { load(); reload(); }} />
+      <details className="st-card st-more st-groups">
+        <summary>Groups: who's invited to which function <small className="st-muted">(optional; no groups = everyone to all)</small></summary>
         <ul className="st-list">
           {inv.groups.map((x) => (
             <li key={x.id}><div><b>{x.name}</b> · {x.guestCount} guests<br /><small>{x.eventIds.length ? inv.events.filter((e) => x.eventIds.includes(e.id)).map((e) => e.title).join(", ") : "All functions"}</small></div>
@@ -603,23 +673,7 @@ function GuestsTab({ inv, reload, run, busy, seeAs, pricing }) {
           <div className="st-chips">{inv.events.map((e) => <button key={e.id} type="button" className={group.eventIds.includes(e.id) ? "on" : ""} onClick={() => toggle(e.id)}>{e.title}</button>)}</div>
           <button className="st-secondary" disabled={busy}>Add group</button>
         </form>
-      </div>
-      <div className="st-card">
-        <h3>Add a guest</h3>
-        <form className="st-row" onSubmit={(e) => { e.preventDefault(); run(async () => { await client.addGuests(inv.id, [{ ...g, groupId: g.groupId || null, partySize: Number(g.partySize) || 1 }]); setG({ ...g, name: "", phone: "" }); load(); reload(); }); }}>
-          <input placeholder="Name" value={g.name} onChange={(e) => setG({ ...g, name: e.target.value })} required maxLength={120} />
-          <input placeholder="WhatsApp number" value={g.phone} onChange={(e) => setG({ ...g, phone: e.target.value })} maxLength={20} />
-          <select value={g.groupId} onChange={(e) => setG({ ...g, groupId: e.target.value })}><option value="">No group</option>{inv.groups.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>
-          <input type="number" min="1" max="20" value={g.partySize} onChange={(e) => setG({ ...g, partySize: e.target.value })} title="People in the party" />
-          <button className="st-secondary" disabled={busy || full}>Add</button>
-        </form>
-        {full && <p className="st-error">The free card holds {FREE_GUEST_LIMIT} guests. {PLAN_NAMES.GUESTS} takes any number.</p>}
-        <details>
-          <summary>Paste many from a spreadsheet</summary>
-          <textarea rows={5} placeholder={"name,phone,group,party size\nNeha,9833333333,College friends,1"} value={csv} onChange={(e) => setCsv(e.target.value)} />
-          <button className="st-secondary" disabled={busy || !csv.trim()} onClick={() => run(async () => { await client.importCsv(inv.id, csv); setCsv(""); load(); reload(); })}>Import</button>
-        </details>
-      </div>
+      </details>
       <div className="st-toolbar"><b>{guests.length} {guests.length === 1 ? "guest" : "guests"}{planIncludes(inv.plan, "GUESTS") ? "" : ` of ${FREE_GUEST_LIMIT}`}</b><button className="st-link" onClick={download}>Download CSV</button></div>
       {inv.status !== "PUBLISHED" && guests.length > 0 && <p className="st-muted">Each guest gets a personal link once you publish.</p>}
       {!planIncludes(inv.plan, "GUESTS") && (
@@ -995,9 +1049,12 @@ function PublishTab({ inv, account, template, run, busy, reload, pricing, goTo }
   // A paid design has no free plan; coming from the video tab chooses the video plan.
   const [plan, setPlan] = useState(() => (sessionStorage.getItem(WANT_VIDEO_KEY) ? "VIDEO" : extra > 0 ? "GUESTS" : "FREE"));
   const planPrice = (p) => (pricing?.plansPaise?.[p] || 0) + extra;
-  // Free: the server wants a WhatsApp number on the account before a free card goes live.
+  // Free: the server wants a name, a WhatsApp number and who they are to the couple before a free card goes live.
+  const [relation, setRelation] = useState(account.relation || "");
+  const [name, setName] = useState(account.name || "");
+  const needsAbout = !account.phone || !account.relation || !account.name?.trim();
   const publishFree = () => run(async () => {
-    if (!account.phone) await client.updateAccount(account.name, phone.trim());
+    if (needsAbout) await client.updateAccount(name.trim(), (account.phone || phone).trim(), relation);
     await client.publish(inv.id, check?.handle || handle, newKey());
     reload();
   });
@@ -1071,8 +1128,14 @@ function PublishTab({ inv, account, template, run, busy, reload, pricing, goTo }
           {plan === "FREE" ? (
             <>
               <p className="st-muted st-small">The free e-card shows a small "Free card by Dalaillama" logo and our ads after your card. Any paid plan takes both off, and you can move up later for the difference.</p>
+              {!account.relation && (
+                <fieldset className="st-relation"><legend>You are the</legend>
+                  <div className="st-chips">{RELATIONS.map(([code, label]) => <button key={code} type="button" className={relation === code ? "on" : ""} aria-pressed={relation === code} onClick={() => setRelation(code)}>{label}</button>)}</div>
+                </fieldset>
+              )}
+              {!account.name?.trim() && <label>Your name<input value={name} onChange={(e) => setName(e.target.value)} maxLength={120} /></label>}
               {!account.phone && <label>Your WhatsApp number<input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 98765 43210" maxLength={20} /></label>}
-              <button className="st-primary" disabled={busy || !handleOk || (!account.phone && phone.replace(/\D/g, "").length < 10)} onClick={publishFree}>Publish free & get my link</button>
+              <button className="st-primary" disabled={busy || !handleOk || !relation || !name.trim() || (!account.phone && phone.replace(/\D/g, "").length < 10)} onClick={publishFree}>Publish free & get my link</button>
             </>
           ) : (
             <>

@@ -652,3 +652,15 @@
 .st-venue-results li > button:hover, .st-venue-results li > button:focus-visible { background: rgba(255, 255, 255, .08); }
 .st-venue-results small { opacity: .75; font-size: .8rem; }
 .st-venue-results li.st-muted { padding: 10px 12px; }
+.st-relation { border: 0; padding: 0; margin: 0 0 6px; }
+.st-relation legend { font-weight: 600; margin-bottom: 2px; }
+/* Guests: one big way in (contacts), a quick name + number row, a paste box; how many more fit. */
+.st-adder-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.st-room { font-size: .85rem; font-weight: 600; color: #7ee2a8; }
+.st-wide-btn { display: block; width: 100%; margin: 8px 0 12px; padding: 14px; font-size: 1rem; }
+.st-quick { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 8px; align-items: center; }
+@media (max-width: 600px) { .st-quick { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .st-quick button { grid-column: 1 / -1; } }
+.st-adder textarea { width: 100%; }
+.st-adder-opts { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 10px; font-size: .85rem; }
+.st-adder-opts input[type="number"] { width: 70px; }
+.st-more > summary { cursor: pointer; font-weight: 700; padding: 10px 0; }

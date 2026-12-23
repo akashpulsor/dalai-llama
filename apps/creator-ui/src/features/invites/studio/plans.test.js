@@ -48,11 +48,11 @@ test("couples make AI songs on the AI song plan, without a wallet; no AI portrai
 test("the free e-card publishes from the app: no payment, a WhatsApp number, our logo and ads, 100 guests", () => {
   assert.match(studio, /<b>\{PLAN_NAMES\.FREE\}<\/b><span className="st-price">₹0<\/span>/);
   assert.match(studio, /extra > 0 \? "GUESTS" : "FREE"/);
-  assert.match(studio, /client\.updateAccount\(account\.name, phone\.trim\(\)\)/);
+  assert.match(studio, /client\.updateAccount\(name\.trim\(\), \(account\.phone \|\| phone\)\.trim\(\), relation\)/);
   assert.match(studio, /Publish free & get my link/);
   assert.match(studio, /Free card by Dalaillama/);
   assert.match(studio, /const cardFor = \(guest\) => guest\.personalUrl \|\| \(live \? inv\.url : null\)/);
-  assert.match(studio, /disabled=\{busy \|\| full\}/);
+  assert.match(studio, /const room = roomFor\(guests\.length, personal \? Infinity : FREE_GUEST_LIMIT\)/);
 });
 
 test("publish is the last step, after the song, guests and video", () => {
@@ -70,4 +70,10 @@ test("a move up opens what it unlocked; unnamed drafts are told apart", async ()
   const studio = readFileSync(new URL("./StudioApp.jsx", import.meta.url), "utf8");
   assert.match(studio, /purpose === PaymentPurpose\.UPGRADE\) goTo\(unlockedTab\(chosenPlan\)\)/);
   assert.match(studio, /<b>\{cardName\(i\)\}<\/b>/);
+});
+
+test("a free card asks the publisher's name, WhatsApp and relation before it goes live", () => {
+  const studio = readFileSync(new URL("./StudioApp.jsx", import.meta.url), "utf8");
+  assert.match(studio, /if \(needsAbout\) await client\.updateAccount\(name\.trim\(\), \(account\.phone \|\| phone\)\.trim\(\), relation\)/);
+  assert.match(studio, /disabled=\{busy \|\| !handleOk \|\| !relation \|\| !name\.trim\(\)/);
 });

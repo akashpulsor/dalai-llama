@@ -7,7 +7,7 @@ import type { ThunkDispatch, UnknownAction } from "@reduxjs/toolkit";
 import store, { api as sharedApi } from "@dalaillama/shared-store";
 import { platformUrl } from "../../api/creatorEndpoints.js";
 import type {
-  AccountView, CheckoutView, CodeSentView, CreateInvitationRequest, CreatorRequestView, EventRequest,
+  AccountRelation, AccountView, CheckoutView, CodeSentView, CreateInvitationRequest, CreatorRequestView, EventRequest,
   EventRsvpSummary, EventView, GroupRequest, GroupView, GuestRequest, GuestView, HandleCheckView, InvitationSummaryView,
   CardSongView, InvitationView, InvitesError, MediaKind, MediaView, OpenRequestView, PaymentPurpose,
   PaymentResultView, PortraitJobView, PricingView, TemplateKind, TemplateView, UpdateInvitationRequest, Uuid,
@@ -90,7 +90,7 @@ export const sharedTransport: Transport = async (request) => {
 export interface InvitesClient {
   role: StudioRole;
   account(): Promise<AccountView>;
-  updateAccount(name: string | null, phone: string): Promise<AccountView>;
+  updateAccount(name: string | null, phone: string, relation?: AccountRelation | null): Promise<AccountView>;
   /** Couples only: link this sign-in to their studio account (409 NEEDS_EMAIL_CODE with proof needed). */
   linkCouple(emailCode?: string): Promise<AccountView>;
   mailCoupleCode(): Promise<CodeSentView>;
@@ -172,7 +172,7 @@ export function createInvitesClient(role: StudioRole, transport: Transport = sha
   return {
     role,
     account: () => send("GET", "/account"),
-    updateAccount: (name, phone) => send("PUT", "/account", { name, phone }),
+    updateAccount: (name, phone, relation) => send("PUT", "/account", { name, phone, relation: relation || null }),
     linkCouple: (emailCode) => transport({ method: "POST", path: `${STUDIO_BASE.couple}/link`, body: emailCode ? { emailCode } : {} }) as Promise<AccountView>,
     mailCoupleCode: () => transport({ method: "POST", path: `${STUDIO_BASE.couple}/link/code` }) as Promise<CodeSentView>,
 
