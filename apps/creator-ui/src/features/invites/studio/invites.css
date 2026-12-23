@@ -645,3 +645,10 @@
   .st-cv-phone-wrap { position: static; display: flex; flex-direction: column; align-items: center; }
   .st-cv-phone { width: min(320px, 100%); }
 }
+/* Venue search: results right under the box, each a tap to fill the venue. */
+.st-venue-search { position: relative; }
+.st-venue-results { list-style: none; margin: 4px 0 10px; padding: 4px; border-radius: 12px; background: #15121f; border: 1px solid rgba(255, 255, 255, .12); max-height: 260px; overflow-y: auto; }
+.st-venue-results li > button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; width: 100%; padding: 10px 12px; border: 0; border-radius: 8px; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.st-venue-results li > button:hover, .st-venue-results li > button:focus-visible { background: rgba(255, 255, 255, .08); }
+.st-venue-results small { opacity: .75; font-size: .8rem; }
+.st-venue-results li.st-muted { padding: 10px 12px; }

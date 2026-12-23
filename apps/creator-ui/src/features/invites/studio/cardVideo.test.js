@@ -46,9 +46,10 @@ test("an AI song sent back as data is uploaded like a song file; a hosted link i
   assert.match(studio, /\^data:\(audio/);
 });
 
-test("the video tab only points to the Music tab for the song; it never asks for an upload", () => {
-  assert.match(studio, /Open the Music tab/);
-  assert.doesNotMatch(studio, /Add or upload a song/);
+test("the video tab plays the saved song and uploads one in place; venues are searched and picked", () => {
+  assert.match(studio, /<VideoSong inv=\{inv\} song=\{song\}/);
+  assert.match(studio, /\{song \? "Change song" : "Upload a song \(MP3 \/ M4A\)"\}/);
+  assert.match(studio, /<VenueSearch onPick=\{\(v\) => setF\(\{ \.\.\.f, \.\.\.v \}\)\} \/>/);
 });
 
 test("the video is made and watched free; paying only unlocks the download", () => {

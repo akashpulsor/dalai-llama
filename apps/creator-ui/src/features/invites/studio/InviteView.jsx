@@ -4,6 +4,7 @@
 import { SECTIONS, HEADING_WORD, lookOf } from "./look.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Ornament, fontsHref, layoutOf, paletteOf, particlesOf } from "./themes.jsx";
+import { pinOf } from "./venueSearch.js";
 
 // Renders one invitation in its template. Used for the live page at /w/<link> and, with
 // preview=true, inside the studio while the couple edits (same component, so what they see
@@ -84,9 +85,11 @@ function Families({ invite, w }) {
 export function mapsFor(e) {
   const query = [e.venueName, e.venueAddress].filter(Boolean).join(", ");
   if (!query && !e.mapUrl) return null;
+  // A place picked from the venue search carries its exact spot: the map shows that pin, not a guess from the name.
+  const where = pinOf(e.mapUrl) || query;
   return {
     open: e.mapUrl || `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`,
-    embed: query ? `https://maps.google.com/maps?q=${encodeURIComponent(query)}&z=15&output=embed` : null,
+    embed: where ? `https://maps.google.com/maps?q=${encodeURIComponent(where)}&z=16&output=embed` : null,
   };
 }
 

@@ -14,6 +14,7 @@ import { payWith } from "../razorpay.ts";
 import { FREE_GUEST_LIMIT, ON_SALE, PLAN_NAMES, PLAN_POINTS, WANT_VIDEO_KEY, cardName, planIncludes, plansAbove, stepUpPaise, unlockedTab } from "./plans.js";
 import { EmptyState } from "../StudioStates.tsx";
 import { useMakeCardMusicMutation } from "../../../api/invitationEndpoints.js";
+import { placeSearchUrl, venuesFrom } from "./venueSearch.js";
 import "./invites.css";
 import "./native.css";
 
@@ -381,6 +382,35 @@ function CoupleTab({ inv, save, busy }) {
 
 /** Venue on Google Maps: a live map from the name and address as they type, a button to find the
  * exact place, and an optional pasted link (a shared pin) that wins over the search. */
+/** Search the venue as they type and pick it: its name, address and exact pin fill in (venueSearch.js). */
+function VenueSearch({ onPick }) {
+  const [text, setText] = useState("");
+  const [found, setFound] = useState(null);
+  useEffect(() => {
+    const url = placeSearchUrl(text);
+    if (!url) { setFound(null); return undefined; }
+    const ctl = new AbortController();
+    const t = setTimeout(() => fetch(url, { signal: ctl.signal }).then((r) => r.json()).then((a) => setFound(venuesFrom(a))).catch(() => {}), 350);
+    return () => { clearTimeout(t); ctl.abort(); };
+  }, [text]);
+  return (
+    <div className="st-venue-search">
+      <label>Find the venue <small className="st-muted">(type its name and city, then pick it)</small>
+        <input type="search" value={text} onChange={(e) => setText(e.target.value)} placeholder="Taj Palace, New Delhi" autoComplete="off" /></label>
+      {found && (
+        <ul className="st-venue-results" role="listbox" aria-label="Venues found">
+          {found.map((v) => (
+            <li key={v.mapUrl + v.venueName}><button type="button" role="option" aria-selected="false"
+              onClick={() => { onPick(v); setText(""); setFound(null); }}>
+              <b>{v.venueName}</b><small>{v.venueAddress}</small></button></li>
+          ))}
+          {!found.length && <li className="st-muted st-small">Nothing found. Try the venue's name with its city, or type it below.</li>}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function VenuePicker({ f, set }) {
   const maps = mapsFor(f);
   return (
@@ -476,6 +506,7 @@ function EventsTab({ inv, reload, run, busy }) {
           <label>Time (IST)<input type="time" value={f.time} onChange={set("time")} required /></label>
         </div>
         <TaglinePicker key={f.type} type={f.type} value={f.note} onChange={(note) => setF({ ...f, note })} />
+        <VenueSearch onPick={(v) => setF({ ...f, ...v })} />
         <label>Venue<input value={f.venueName} onChange={set("venueName")} maxLength={120} /></label>
         <label>Address<input value={f.venueAddress} onChange={set("venueAddress")} maxLength={300} /></label>
         <VenuePicker f={f} set={set} />
@@ -761,6 +792,29 @@ const QuoteVideo = createContext(null);
  * RSVP) with their words on top and the card's song under it. Editing is free; it is paid once
  * through Razorpay (no AI, so never the wallet), then made in a few minutes and downloaded.
  */
+/** The video's song, right here: the card's saved song plays; with none (or to change it), upload one
+ * without leaving the tab. Making one with AI stays in the Music tab. */
+function VideoSong({ inv, song, run, busy, reload, goTo }) {
+  const client = useClient();
+  const fileRef = useRef(null);
+  const upload = (file) => file && run(async () => { await client.uploadMusic(inv.id, file); await reload(); });
+  return (
+    <div className="st-card st-cv-song">
+      <h3>Song</h3>
+      {song
+        ? <><p className="st-muted st-small">Your card's song plays under the video:</p><audio key={song.id} controls src={song.url} preload="metadata" style={{ width: "100%" }} /></>
+        : <p className="st-muted st-small">No song yet, so the video would be silent. Upload one here.</p>}
+      <input ref={fileRef} type="file" accept="audio/mpeg,audio/mp4,audio/x-m4a,audio/wav,audio/aac,audio/ogg,.mp3,.m4a,.wav,.aac,.ogg" hidden
+        onChange={(e) => { upload(e.target.files?.[0]); e.target.value = ""; }} />
+      <div className="st-actions">
+        <button type="button" className={song ? "st-secondary" : "st-primary"} disabled={busy} onClick={() => fileRef.current?.click()}>{song ? "Change song" : "Upload a song (MP3 / M4A)"}</button>
+        <button type="button" className="st-link" onClick={() => goTo("music")}>Make one with AI →</button>
+      </div>
+      <p className="st-muted st-small">Up to 15 MB. Use music you have the right to share.</p>
+    </div>
+  );
+}
+
 function VideoTab({ inv, run, busy, reload, goTo }) {
   const client = useClient();
   const quoteVideo = useContext(QuoteVideo);
@@ -834,11 +888,7 @@ function VideoTab({ inv, run, busy, reload, goTo }) {
             <button type="button" className="st-secondary" disabled={busy || saved} onClick={() => run(saveIfChanged)}>{saved ? "Saved" : "Save words"}</button>
           </div>
 
-          <div className="st-card">
-            <h3>Song</h3>
-            <p className="st-muted st-small">{song ? "The video plays your card's song, the one set in the Music tab." : "The video plays your card's song from the Music tab. There is none yet, so it would be silent."}</p>
-            <button type="button" className="st-link" onClick={() => goTo("music")}>Open the Music tab</button>
-          </div>
+          <VideoSong inv={inv} song={song} run={run} busy={busy} reload={reload} goTo={goTo} />
 
           <div className="st-card">
             {video.status === "QUEUED" && (
