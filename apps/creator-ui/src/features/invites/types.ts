@@ -25,7 +25,7 @@ export type PaymentPurpose = (typeof PaymentPurpose)[keyof typeof PaymentPurpose
 export const PaymentStatus = { CREATED: "CREATED", PAID: "PAID", FAILED: "FAILED" } as const;
 export type PaymentStatus = (typeof PaymentStatus)[keyof typeof PaymentStatus];
 
-export const CardPlan = { LINK: "LINK", GUESTS: "GUESTS" } as const;
+export const CardPlan = { FREE: "FREE", LINK: "LINK", GUESTS: "GUESTS", VIDEO: "VIDEO", VIDEO_MUSIC: "VIDEO_MUSIC" } as const;
 export type CardPlan = (typeof CardPlan)[keyof typeof CardPlan];
 
 export const ChargeAction = { PUBLISH: "PUBLISH", PORTRAIT_PACK: "PORTRAIT_PACK", VIDEO: "VIDEO", EXTEND: "EXTEND", HD_DOWNLOAD: "HD_DOWNLOAD" } as const;
@@ -383,6 +383,9 @@ export interface WalletView {
 
 export interface PricingView {
   plansPaise: Partial<Record<CardPlan, Paise>>;
+  /** What each plan costs once the launch prices end (priceRisesAt). */
+  regularPlansPaise?: Partial<Record<CardPlan, Paise>>;
+  priceRisesAt?: string;
   pricesPaise: ChargePrices;
   minTopUpPaise: Paise;
 }
@@ -428,3 +431,13 @@ export const InvitesErrorCode = {
   TIMEOUT: "TIMEOUT",
 } as const;
 export type InvitesErrorCode = (typeof InvitesErrorCode)[keyof typeof InvitesErrorCode];
+
+/** A couple's AI song (card video + AI song plan): made in the background, then put on the card. */
+export type CardSongStatus = "IDLE" | "MAKING" | "DONE" | "FAILED";
+export interface CardSongView {
+  included: boolean;
+  status: CardSongStatus;
+  prompt: string | null;
+  songsLeft: number;
+  error: string | null;
+}

@@ -9,7 +9,7 @@ import { platformUrl } from "../../api/creatorEndpoints.js";
 import type {
   AccountView, CheckoutView, CodeSentView, CreateInvitationRequest, CreatorRequestView, EventRequest,
   EventRsvpSummary, EventView, GroupRequest, GroupView, GuestRequest, GuestView, HandleCheckView, InvitationSummaryView,
-  InvitationView, InvitesError, MediaKind, MediaView, OpenRequestView, PaymentPurpose,
+  CardSongView, InvitationView, InvitesError, MediaKind, MediaView, OpenRequestView, PaymentPurpose,
   PaymentResultView, PortraitJobView, PricingView, TemplateKind, TemplateView, UpdateInvitationRequest, Uuid,
   VideoJobView, WalletView, CardPlan, CardCaption, CardVideoView,
 } from "./types.js";
@@ -134,6 +134,8 @@ export interface InvitesClient {
   /** Copies an AI track (https on fal.media) onto the card. */
   importMusic(id: Uuid, url: string): Promise<MediaView>;
   removeMusic(id: Uuid): Promise<null>;
+  song(id: Uuid): Promise<CardSongView>;
+  makeSong(id: Uuid, prompt: string): Promise<CardSongView>;
 
   checkHandle(id: Uuid, handle: string): Promise<HandleCheckView>;
   publish(id: Uuid, handle: string, idempotencyKey: string): Promise<InvitationView>;
@@ -212,6 +214,8 @@ export function createInvitesClient(role: StudioRole, transport: Transport = sha
     uploadMusic: (id, file) => send("POST", inv(id, "/music"), form({ file }), { timeoutMs: UPLOAD_TIMEOUT_MS }),
     importMusic: (id, url) => send("POST", inv(id, "/music/import"), { url }, { timeoutMs: UPLOAD_TIMEOUT_MS }),
     removeMusic: (id) => send("DELETE", inv(id, "/music")),
+    song: (id) => send("GET", inv(id, "/music/ai")),
+    makeSong: (id, prompt) => send("POST", inv(id, "/music/ai"), { prompt }),
 
     checkHandle: (id, handle) => send("GET", inv(id, `/handle-check?handle=${encodeURIComponent(handle)}`)),
     publish: (id, handle, idempotencyKey) => send("POST", inv(id, "/publish"), { handle, idempotencyKey }, { timeoutMs: PAYMENT_TIMEOUT_MS }),

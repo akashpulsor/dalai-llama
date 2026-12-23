@@ -28,8 +28,10 @@ test("ideas use first names and the wedding's own date; one already used is not 
 
 const studio = readFileSync(new URL("./StudioApp.jsx", import.meta.url), "utf8");
 
-test("the Video tab sells the card as a video through Razorpay, never from the wallet", () => {
-  assert.match(studio, /client\.checkout\(inv\.id, PaymentPurpose\.CARD_VIDEO\)/);
+test("the video comes with the video plans: a card on a plan moves up to it through Razorpay, never the wallet", () => {
+  assert.match(studio, /client\.checkout\(inv\.id, PaymentPurpose\.UPGRADE, "VIDEO"\)/);
+  assert.doesNotMatch(studio, /PaymentPurpose\.CARD_VIDEO/);
+  assert.match(studio, /sessionStorage\.setItem\(WANT_VIDEO_KEY, "1"\); goTo\("publish"\)/);
   assert.doesNotMatch(studio, /from wallet<\/button>/);
   assert.doesNotMatch(studio, /client\.orderVideo\(/);
 });
