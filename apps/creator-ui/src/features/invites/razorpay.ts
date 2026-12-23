@@ -47,7 +47,11 @@ function loadScript(): Promise<void> {
 
 /** Opens checkout for a server-made order. Resolves with the server's result once paid; resolves
  * null if the sheet was closed (the server is still asked, in case the money went through). */
+/** PaymentService.FREE_TEST_KEY: the server is in free testing, so there is nothing to pay. */
+export const FREE_TEST_KEY = "free_test";
+
 export async function payWith(client: InvitesClient, checkout: CheckoutView): Promise<PaymentResultView | null> {
+  if (checkout.keyId === FREE_TEST_KEY) return client.confirmPayment(checkout.paymentId, FREE_TEST_KEY, FREE_TEST_KEY);
   await loadScript();
   const Razorpay = window.Razorpay;
   if (!Razorpay) throw new Error("Couldn't open the payment page. Try again.");

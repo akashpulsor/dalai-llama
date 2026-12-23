@@ -54,3 +54,8 @@ test("the free e-card publishes from the app: no payment, a WhatsApp number, our
   assert.match(studio, /const cardFor = \(guest\) => guest\.personalUrl \|\| \(live \? inv\.url : null\)/);
   assert.match(studio, /disabled=\{busy \|\| full\}/);
 });
+
+test("publish is the last step, after the song, guests and video", () => {
+  assert.match(studio, /\["guests", "Guests"\], \["video", "Card as video"\], \["publish", "Publish"\], \["rsvps", "RSVPs"\]/);
+  assert.match(studio, /MAIN_STEPS = \["design", "couple", "events", "photos", "music", "guests", "video", "publish"\]/);
+});
