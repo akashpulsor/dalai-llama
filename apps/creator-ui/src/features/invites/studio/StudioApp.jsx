@@ -11,7 +11,7 @@ import { newKey, rupees, StudioRole } from "../api.ts";
 import { PaymentPurpose } from "../types.ts";
 import { MAX_CAPTIONS, MAX_CAPTION_CHARS, captionIdeas, captionsAt, cleanCaptions, nextStart } from "./cardVideo.js";
 import { payWith } from "../razorpay.ts";
-import { FREE_GUEST_LIMIT, ON_SALE, PLAN_NAMES, PLAN_POINTS, WANT_VIDEO_KEY, planIncludes, plansAbove, stepUpPaise } from "./plans.js";
+import { FREE_GUEST_LIMIT, ON_SALE, PLAN_NAMES, PLAN_POINTS, WANT_VIDEO_KEY, cardName, planIncludes, plansAbove, stepUpPaise, unlockedTab } from "./plans.js";
 import { EmptyState } from "../StudioStates.tsx";
 import { useMakeCardMusicMutation } from "../../../api/invitationEndpoints.js";
 import "./invites.css";
@@ -928,7 +928,7 @@ function CardVideoPhone({ previewUrl, captions, songUrl, mark }) {
   );
 }
 
-function PublishTab({ inv, account, template, run, busy, reload, pricing }) {
+function PublishTab({ inv, account, template, run, busy, reload, pricing, goTo }) {
   const client = useClient();
   const owner = inv.ownerAccountId === account.id;
   const suggestion = `${(inv.brideName || "").split(" ")[0]}-weds-${(inv.groomName || "").split(" ")[0]}`.toLowerCase();
@@ -956,7 +956,9 @@ function PublishTab({ inv, account, template, run, busy, reload, pricing }) {
     const result = await payWith(client, await client.checkout(inv.id, purpose, chosenPlan, chosenHandle));
     if (result) sessionStorage.removeItem(WANT_VIDEO_KEY);
     if (result?.publishProblem) setNote(`Paid ✓. ${result.publishProblem}`);
-    reload();
+    await reload();
+    // A move up opens what it just unlocked: the AI song, the card video, or the guest list.
+    if (result && purpose === PaymentPurpose.UPGRADE) goTo(unlockedTab(chosenPlan));
   });
 
   if (!owner) {
@@ -973,6 +975,8 @@ function PublishTab({ inv, account, template, run, busy, reload, pricing }) {
           <a className="st-wa" href={`https://wa.me/?text=${share}`} target="_blank" rel="noopener noreferrer">Share on WhatsApp</a>
         </div>
         {planIncludes(inv.plan, "GUESTS") && <p className="st-muted">Send each guest their own card (their name, only their functions) from the Guests tab.</p>}
+        {planIncludes(inv.plan, "VIDEO_MUSIC") && <button className="st-secondary" onClick={() => goTo("music")}>Make your AI song</button>}
+        {planIncludes(inv.plan, "VIDEO") && <button className="st-secondary" onClick={() => goTo("video")}>Make your card video</button>}
         <UpgradePlans inv={inv} pricing={pricing} busy={busy} pay={pay} />
         <p className="st-muted">Live until {new Date(inv.expiresAt).toLocaleDateString("en-IN", { dateStyle: "long" })}.</p>
         <button className="st-link" disabled={busy} onClick={() => pay("EXTEND")}>Keep it live 6 more months · {rupees(pricing?.pricesPaise?.EXTEND)}</button>
@@ -1137,7 +1141,7 @@ function Editor({ id, fresh = false, account, templates, pricing, wallet, refres
           {tab === "guests" && <GuestsTab {...props} />}
           {tab === "video" && <VideoTab {...props} goTo={goTo} />}
           {tab === "music" && <MusicTab {...props} />}
-          {tab === "publish" && <PublishTab {...props} template={template} />}
+          {tab === "publish" && <PublishTab {...props} template={template} goTo={goTo} />}
           {tab === "rsvps" && <RsvpTab inv={inv} />}
           {tab === "team" && <TeamTab {...props} />}
         </div>
@@ -1272,7 +1276,7 @@ export default function StudioApp({ client, data, update, pendingDesign, onPendi
                     return (
                       <li key={i.id} onClick={() => setView({ name: "edit", id: i.id })} style={{ background: c.deep, color: c.paper }}>
                         <Ornament motif={t?.spec?.motif} colour={c.accent} size={48} />
-                        <div><b>{i.brideName || "Bride"} & {i.groomName || "Groom"}</b><br /><small>{[t?.name, i.status.toLowerCase(), i.handle && `/w/${i.handle}`, i.ownerAccountId !== account.id && "you're their creator"].filter(Boolean).join(" · ")}</small></div>
+                        <div><b>{cardName(i)}</b><br /><small>{[t?.name, i.status.toLowerCase(), i.status === "DRAFT" && i.updatedAt && `edited ${new Date(i.updatedAt).toLocaleDateString("en-IN", { day: "numeric", month: "short" })}`, i.handle && `/w/${i.handle}`, i.ownerAccountId !== account.id && "you're their creator"].filter(Boolean).join(" · ")}</small></div>
                         {i.status === "DRAFT" && i.ownerAccountId === account.id && <DeleteDraft id={i.id} onDeleted={refreshList} />}
                       </li>
                     );

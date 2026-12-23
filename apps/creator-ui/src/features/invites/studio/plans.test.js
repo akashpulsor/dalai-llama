@@ -59,3 +59,15 @@ test("publish is the last step, after the song, guests and video", () => {
   assert.match(studio, /\["guests", "Guests"\], \["video", "Card as video"\], \["publish", "Publish"\], \["rsvps", "RSVPs"\]/);
   assert.match(studio, /MAIN_STEPS = \["design", "couple", "events", "photos", "music", "guests", "video", "publish"\]/);
 });
+
+test("a move up opens what it unlocked; unnamed drafts are told apart", async () => {
+  const { unlockedTab, cardName } = await import("./plans.js");
+  assert.equal(unlockedTab("VIDEO_MUSIC"), "music");
+  assert.equal(unlockedTab("VIDEO"), "video");
+  assert.equal(unlockedTab("GUESTS"), "guests");
+  assert.equal(cardName({}), "Not named yet");
+  assert.equal(cardName({ brideName: "Meera", groomName: "Arjun" }), "Meera & Arjun");
+  const studio = readFileSync(new URL("./StudioApp.jsx", import.meta.url), "utf8");
+  assert.match(studio, /purpose === PaymentPurpose\.UPGRADE\) goTo\(unlockedTab\(chosenPlan\)\)/);
+  assert.match(studio, /<b>\{cardName\(i\)\}<\/b>/);
+});

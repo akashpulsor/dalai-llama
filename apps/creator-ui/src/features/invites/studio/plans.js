@@ -39,3 +39,12 @@ export function stepUpPaise(plansPaise, from, to) {
 
 /** Set by the Video tab so Publish opens on the video plan. */
 export const WANT_VIDEO_KEY = "invites.wantVideo";
+
+/** The studio tab a move up to this plan unlocks, opened straight after paying. */
+export const unlockedTab = (plan) => (plan === "VIDEO_MUSIC" ? "music" : plan === "VIDEO" ? "video" : "guests");
+
+/** A card's name on the home list: the couple's names, or "Not named yet" for a draft with neither. */
+export const cardName = (inv) => {
+  const bride = inv.brideName?.trim(), groom = inv.groomName?.trim();
+  return bride || groom ? `${bride || "Bride"} & ${groom || "Groom"}` : "Not named yet";
+};
