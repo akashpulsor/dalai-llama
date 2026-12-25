@@ -13,6 +13,7 @@
  */
 import ShowcaseAdminTab from "../components/showcase/ShowcaseAdminTab.jsx";
 import RequestRoutingTab from "../components/showcase/RequestRoutingTab.jsx";
+import { InviteCardsTab, InviteUploadsTab } from "../components/invites/InviteAdminTabs.jsx";
 import BrandMailHistory from "../components/outreach/BrandMailHistory.jsx";
 import { INDUSTRIES } from "../components/showcase/showcaseLabels.js";
 import React, { useEffect, useState } from "react";
@@ -123,6 +124,9 @@ export default function AdminOpsPage() {
     { key: "brand-mail", label: "Mail brands", component: <CreatorMailTab key="brands" mailFor="BRANDS" /> },
     { key: "showcase", label: "Showcase", component: <ShowcaseAdminTab /> },
     { key: "requests", label: "Requests", component: <RequestRoutingTab /> },
+    // Invitation studio: every card (live and drafts) and every photo and song people uploaded.
+    { key: "invite-cards", label: "Cards", component: <InviteCardsTab /> },
+    { key: "invite-uploads", label: "Uploads", component: <InviteUploadsTab /> },
   ];
 
   return (
@@ -155,7 +159,7 @@ export default function AdminOpsPage() {
         <a href="https://kiali.dalaillama.in/" target="_blank" rel="noreferrer" className="rounded border border-white/10 bg-white/5 px-2 py-0.5 font-bold text-slate-300 hover:border-purple-400/40 hover:text-purple-200">Kiali</a>
         <a href="https://loki.dalaillama.in/" target="_blank" rel="noreferrer" className="rounded border border-white/10 bg-white/5 px-2 py-0.5 font-bold text-slate-300 hover:border-purple-400/40 hover:text-purple-200">Loki</a>
       </div>
-      <nav className="mb-4 flex gap-2 border-b border-white/10">
+      <nav className="mb-4 flex flex-wrap gap-x-2 border-b border-white/10">
         {TABS.map((tab) => (
           <button
             key={tab.key}
