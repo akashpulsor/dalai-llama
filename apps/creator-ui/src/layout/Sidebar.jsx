@@ -9,7 +9,7 @@ import {
   FolderOpen,
   Heart,
   Home,
- 
+  Inbox,
   Mail,
   Sparkles,
   UserCircle,
@@ -35,6 +35,8 @@ const navItems = [
   { id: "wallet-billing", label: "Wallet & Billing", icon: CreditCard, path: "/wallet-billing" },
   // Creator Showcase: the public profile, YouTube channel, showcase videos and brand requests.
   { id: "profile", label: "Profile", icon: UserCircle, path: "/profile" },
+  // Requests brands sent or ops assigned; creators are also mailed about each one.
+  { id: "requests", label: "Requests", icon: Inbox, path: "/requests" },
   // Outreach to brands with templates, audiences, analytics and YouTube publishing.
   { id: "marketing", label: "Marketing", icon: Mail, path: "/marketing" },
   // Wedding cards for couples (invitation studio); separate from video projects.

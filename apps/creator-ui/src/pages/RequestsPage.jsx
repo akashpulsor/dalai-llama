@@ -2,7 +2,7 @@
 import React, { useEffect, useState } from "react";
 import { useDispatch } from "react-redux";
 import { Navigate } from "react-router-dom";
-import { ExternalLink, Loader2, Mail } from "lucide-react";
+import { ExternalLink, Loader2 } from "lucide-react";
 import { showFlash } from "@dalaillama/shared-store";
 import { useAcceptInquiryMutation, useConvertInquiryMutation, useExpireInquiryMutation, useGetInquiryImageQuery, useGetMyInquiriesQuery, useGetRequestSettingsQuery, useSaveRequestSettingsMutation, useSetInquiryStatusMutation } from "../api/showcaseEndpoints.js";
 import { INDUSTRY_LABEL, errorMessage } from "../components/showcase/showcaseLabels.js";
@@ -109,12 +109,11 @@ function RequestCard({ r }) {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="font-bold text-white">
-            {r.brand.companyName || r.brand.contactName || r.brand.email}
+            {r.brand.companyName || r.brand.contactName || "A brand"}
             {r.brand.industry && <span className="font-normal text-slate-400"> · {INDUSTRY_LABEL[r.brand.industry]}</span>}
           </p>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-3 text-xs text-slate-400">
             {r.brand.contactName && <span>{r.brand.contactName}</span>}
-            <a href={`mailto:${r.brand.email}`} className="flex items-center gap-1 hover:text-white"><Mail size={12} /> {r.brand.email}</a>
             {r.brand.websiteUrl && <a href={r.brand.websiteUrl} target="_blank" rel="noreferrer" className="hover:text-white">{r.brand.websiteUrl}</a>}
           </p>
         </div>
