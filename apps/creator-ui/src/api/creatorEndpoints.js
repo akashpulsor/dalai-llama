@@ -2896,7 +2896,12 @@ export const creatorApi = apiSlice.injectEndpoints({
     // this request waits on -- start() returns immediately with a jobId, poll status() for
     // progress. Idempotent: starting again while one is already running just returns that job.
     startShotAssetBatch: builder.mutation({
-      query: (projectId) => ({ url: platformUrl(`/projects/${projectId}/shots/generate-all-assets`), method: "POST" }),
+      // productionFramesOnly: just the two plans and the production frame per shot (the frame the
+      // video starts from); the sketch and the two diagrams stay on demand per shot.
+      query: ({ projectId, productionFramesOnly = false }) => ({
+        url: platformUrl(`/projects/${projectId}/shots/generate-all-assets?productionFramesOnly=${productionFramesOnly}`),
+        method: "POST",
+      }),
     }),
     getShotAssetBatchStatus: builder.query({
       query: (projectId) => ({ url: platformUrl(`/projects/${projectId}/shots/generate-all-assets/status`) }),

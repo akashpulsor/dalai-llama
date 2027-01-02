@@ -104,6 +104,7 @@ export default function ShotAssetBatchPanel({ projectId, shots }) {
   const [start, { isLoading: starting }] = useStartShotAssetBatchMutation();
   const { data: status, refetch } = useGetShotAssetBatchStatusQuery(projectId, { skip: !projectId });
   const wasRunning = useRef(false);
+  const [productionFramesOnly, setProductionFramesOnly] = useState(false);
 
   const running = RUNNING.has(status?.status);
 
@@ -131,7 +132,7 @@ export default function ShotAssetBatchPanel({ projectId, shots }) {
       dispatch(showFlash({
         message: status.errorCount > 0
           ? `Done — ${status.errorCount} step${status.errorCount === 1 ? "" : "s"} had issues, regenerate those individually below`
-          : "All shot assets generated",
+          : status.productionFramesOnly ? "Production frames generated" : "All shot assets generated",
         type: status.errorCount > 0 ? "warning" : "success",
       }));
     }
@@ -140,7 +141,7 @@ export default function ShotAssetBatchPanel({ projectId, shots }) {
 
   const handleStart = async () => {
     try {
-      await start(projectId).unwrap();
+      await start({ projectId, productionFramesOnly }).unwrap();
       refetch();
     } catch (error) {
       dispatch(showFlash({ message: error?.data?.message || "Could not start generation", type: "error" }));
@@ -155,8 +156,20 @@ export default function ShotAssetBatchPanel({ projectId, shots }) {
         <div>
           <p className="text-[12px] font-bold text-white">Generate all shot assets</p>
           <p className="text-[11px] font-medium text-slate-400">
-            Lighting plan, camera plan, and all 4 images for every shot, one at a time.
+            {productionFramesOnly
+              ? "Lighting plan, camera plan and the production frame for every shot, one at a time."
+              : "Lighting plan, camera plan, and all 4 images for every shot, one at a time."}
           </p>
+          <label className="mt-2 flex cursor-pointer items-center gap-2 text-[11px] font-medium text-slate-300">
+            <input
+              type="checkbox"
+              checked={productionFramesOnly}
+              disabled={starting || running}
+              onChange={(e) => setProductionFramesOnly(e.target.checked)}
+              className="h-3.5 w-3.5 accent-purple-500"
+            />
+            Production frames only (skip the storyboard sketch and the lighting and camera diagrams; make those per shot when needed)
+          </label>
         </div>
         <button
           type="button"
