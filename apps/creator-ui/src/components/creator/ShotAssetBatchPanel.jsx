@@ -99,11 +99,25 @@ function ShotAssetDeadLetters({ projectId, shots }) {
  * this just starts it and polls for progress. Per-shot "Plan"/"Regenerate" buttons elsewhere on
  * this page stay exactly as they are -- this doesn't replace them, it's just no longer required to
  * click all of them to get a first pass. */
-export default function ShotAssetBatchPanel({ projectId, shots, productionFramesOnly = false }) {
+/** Remembered per project, so a reload doesn't quietly fall back to all 4 images per shot. */
+function useProductionFramesOnly(projectId) {
+  const key = `shot-assets-production-frames-only:${projectId}`;
+  const [value, setValue] = useState(() => {
+    try { return window.localStorage.getItem(key) === "1"; } catch { return false; }
+  });
+  const update = (next) => {
+    setValue(next);
+    try { window.localStorage.setItem(key, next ? "1" : "0"); } catch { /* private mode: keep it in memory */ }
+  };
+  return [value, update];
+}
+
+export default function ShotAssetBatchPanel({ projectId, shots }) {
   const dispatch = useDispatch();
   const [start, { isLoading: starting }] = useStartShotAssetBatchMutation();
   const { data: status, refetch } = useGetShotAssetBatchStatusQuery(projectId, { skip: !projectId });
   const wasRunning = useRef(false);
+  const [productionFramesOnly, setProductionFramesOnly] = useProductionFramesOnly(projectId);
 
   const running = RUNNING.has(status?.status);
 
@@ -156,10 +170,24 @@ export default function ShotAssetBatchPanel({ projectId, shots, productionFrames
           <p className="text-[12px] font-bold text-white">Generate all shot assets</p>
           <p className="text-[11px] font-medium text-slate-400">
             {productionFramesOnly
-              ? "Production frames only (ticked above): lighting plan, camera plan and the production frame for every shot, one at a time."
+              ? "Lighting plan, camera plan and the production frame for every shot, one at a time (the frame the video starts from)."
               : "Lighting plan, camera plan, and all 4 images for every shot, one at a time."}
           </p>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+        <label
+          className="flex cursor-pointer items-center gap-1.5 rounded-md border border-purple-400/25 bg-purple-500/[0.06] px-2.5 py-2 text-[11px] font-semibold text-purple-200"
+          title="Makes only the lighting plan, camera plan and production frame for each shot. Storyboard sketches and the lighting and camera diagrams can still be made per shot."
+        >
+          <input
+            type="checkbox"
+            checked={productionFramesOnly}
+            disabled={starting || running}
+            onChange={(event) => setProductionFramesOnly(event.target.checked)}
+            className="h-3.5 w-3.5 accent-purple-500"
+          />
+          Production frames only
+        </label>
         <button
           type="button"
           disabled={starting || running}
@@ -169,6 +197,7 @@ export default function ShotAssetBatchPanel({ projectId, shots, productionFrames
           {starting || running ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
           {running ? "Generating…" : "Generate all"}
         </button>
+        </div>
       </div>
 
       {status && (running || status.status === "COMPLETED" || status.status === "FAILED") && (

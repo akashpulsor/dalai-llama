@@ -442,9 +442,6 @@ export default function ShotsSection({ projectId }) {
   // prompt-template version, so after a template change the same inputs replay the old answer.
   // Ticking this appends a nonce server-side and forces a real (billed) LLM call.
   const [forceRegenerate, setForceRegenerate] = useState(false);
-  // Generate all makes only the two plans and the production frame per shot when ticked (the
-  // frame the video starts from); sketches and diagrams stay on demand per shot.
-  const [productionFramesOnly, setProductionFramesOnly] = useState(false);
   const [deleteShot, { isLoading: deletingShot }] = useDeletePreProductionShotMutation();
 
   // Destructive and not undoable -- the shot's images, uploaded tagged assets, dialogue beats and
@@ -633,18 +630,6 @@ export default function ShotsSection({ projectId }) {
               Force fresh
             </label>
           )}
-          <label
-            className="flex cursor-pointer items-center gap-1.5 rounded-md border border-purple-400/25 bg-purple-500/[0.06] px-2.5 py-2 text-[11px] font-semibold text-purple-200"
-            title="Generate all then makes only the lighting plan, camera plan and production frame for each shot (the frame the video starts from). Storyboard sketches and the lighting and camera diagrams can still be made per shot."
-          >
-            <input
-              type="checkbox"
-              checked={productionFramesOnly}
-              onChange={(event) => setProductionFramesOnly(event.target.checked)}
-              className="h-3.5 w-3.5 accent-purple-500"
-            />
-            Production frames only
-          </label>
           <button
             type="button"
             disabled={generating}
@@ -742,7 +727,7 @@ export default function ShotsSection({ projectId }) {
         </div>
       )}
 
-      <ShotAssetBatchPanel projectId={projectId} shots={shots} productionFramesOnly={productionFramesOnly} />
+      <ShotAssetBatchPanel projectId={projectId} shots={shots} />
 
       {issues.length > 0 && (
         <div className="mb-3 rounded-lg border border-amber-400/20 bg-amber-500/[0.04] p-3">
