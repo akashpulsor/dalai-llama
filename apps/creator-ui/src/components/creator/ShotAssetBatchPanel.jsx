@@ -99,12 +99,11 @@ function ShotAssetDeadLetters({ projectId, shots }) {
  * this just starts it and polls for progress. Per-shot "Plan"/"Regenerate" buttons elsewhere on
  * this page stay exactly as they are -- this doesn't replace them, it's just no longer required to
  * click all of them to get a first pass. */
-export default function ShotAssetBatchPanel({ projectId, shots }) {
+export default function ShotAssetBatchPanel({ projectId, shots, productionFramesOnly = false }) {
   const dispatch = useDispatch();
   const [start, { isLoading: starting }] = useStartShotAssetBatchMutation();
   const { data: status, refetch } = useGetShotAssetBatchStatusQuery(projectId, { skip: !projectId });
   const wasRunning = useRef(false);
-  const [productionFramesOnly, setProductionFramesOnly] = useState(false);
 
   const running = RUNNING.has(status?.status);
 
@@ -157,19 +156,9 @@ export default function ShotAssetBatchPanel({ projectId, shots }) {
           <p className="text-[12px] font-bold text-white">Generate all shot assets</p>
           <p className="text-[11px] font-medium text-slate-400">
             {productionFramesOnly
-              ? "Lighting plan, camera plan and the production frame for every shot, one at a time."
+              ? "Production frames only (ticked above): lighting plan, camera plan and the production frame for every shot, one at a time."
               : "Lighting plan, camera plan, and all 4 images for every shot, one at a time."}
           </p>
-          <label className="mt-2 flex cursor-pointer items-center gap-2 text-[11px] font-medium text-slate-300">
-            <input
-              type="checkbox"
-              checked={productionFramesOnly}
-              disabled={starting || running}
-              onChange={(e) => setProductionFramesOnly(e.target.checked)}
-              className="h-3.5 w-3.5 accent-purple-500"
-            />
-            Production frames only (skip the storyboard sketch and the lighting and camera diagrams; make those per shot when needed)
-          </label>
         </div>
         <button
           type="button"
